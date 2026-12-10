@@ -39,12 +39,12 @@ async function start() {
     // dati salvati: si apre subito, poi si aggiornano
     DATA_KEYS.forEach((k) => { state[k] = cached[k] || []; });
     state.me = cached.me;
-    await new Promise((r) => setTimeout(r, Math.min(CONFIG.splashMs, 700)));
-    hideSplash();
+    await splashDone();
+    hideSplash();   // lo splash si dissolve mentre l'app entra sotto
     showApp();
     sync();
   } else {
-    const minSplash = new Promise((r) => setTimeout(r, CONFIG.splashMs));
+    const minSplash = splashDone();
     try {
       state.me = await api.me();
       if (state.me) await refresh(false);
@@ -65,11 +65,21 @@ async function start() {
   setInterval(() => { if (!document.hidden) sync(); }, 60000);
 }
 
+// lo splash dura quanto la composizione del logo; un tocco lo salta
+function splashDone() {
+  const splash = $('#splash');
+  if (!splash || matchMedia('(prefers-reduced-motion: reduce)').matches) return new Promise((r) => setTimeout(r, 600));
+  return new Promise((r) => {
+    const t = setTimeout(r, CONFIG.splashMs);
+    splash.addEventListener('pointerdown', () => { clearTimeout(t); r(); }, { once: true });
+  });
+}
+
 function hideSplash() {
   const splash = $('#splash');
   if (!splash) return;
   splash.classList.add('out');
-  setTimeout(() => splash.remove(), 600);
+  setTimeout(() => splash.remove(), 700);
 }
 
 async function refresh(draw = true) {

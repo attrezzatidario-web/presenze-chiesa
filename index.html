@@ -13,17 +13,44 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="apple-mobile-web-app-title" content="Presenze">
+  <link rel="preload" href="assets/logo-ring.png" as="image">
+  <link rel="preload" href="assets/logo-flame.png" as="image">
+  <link rel="preload" href="assets/logo-pl.png" as="image">
+  <link rel="preload" href="assets/logo-pr.png" as="image">
+  <link rel="preload" href="assets/logo-base.png" as="image">
   <link rel="preload" href="kit/font/font-inter-regular.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="preload" href="kit/font/font-inter-semibold.ttf" as="font" type="font/ttf" crossorigin>
-  <link rel="stylesheet" href="kit/kit.css?v=8">
-  <link rel="stylesheet" href="css/app.css?v=8">
+  <link rel="stylesheet" href="kit/kit.css?v=9">
+  <link rel="stylesheet" href="css/app.css?v=9">
 </head>
 <body>
   <!-- Splash: logo della chiesa all'apertura  -->
   <div id="splash" class="pc-splash" aria-hidden="true">
+    <i class="pc-sp-bloom"></i>
     <div class="pc-splash-in">
-      <img src="assets/logo.png" alt="">
-      <b>Presenze</b>
+      <svg class="pc-mark" viewBox="0 0 512 512" role="presentation">
+        <defs>
+          <mask id="pcRingMask" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+            <circle class="pc-ring-draw" cx="0" cy="0" r="149" pathLength="1" transform="translate(255.5 195) scale(1 .94) rotate(-100)" />
+          </mask>
+          <mask id="pcLogoMask" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+            <image href="assets/logo.png" width="512" height="512" />
+          </mask>
+          <radialGradient id="pcSpark"><stop offset="0" stop-color="#fff" /><stop offset=".25" stop-color="#fff6e6" stop-opacity=".9" /><stop offset="1" stop-color="#ffcf8f" stop-opacity="0" /></radialGradient>
+          <radialGradient id="pcGlow"><stop offset="0" stop-color="#ffe2b8" stop-opacity=".55" /><stop offset=".45" stop-color="#ffb867" stop-opacity=".18" /><stop offset="1" stop-color="#ffb867" stop-opacity="0" /></radialGradient>
+          <linearGradient id="pcSheenG" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0" /><stop offset=".5" stop-color="#fff" stop-opacity=".95" /><stop offset="1" stop-color="#fff" stop-opacity="0" /></linearGradient>
+        </defs>
+        <ellipse class="pc-l-glow" cx="254" cy="205" rx="120" ry="120" fill="url(#pcGlow)" />
+        <image class="pc-l-ring" href="assets/logo-ring.png" width="512" height="512" mask="url(#pcRingMask)" />
+        <g transform="translate(255.5 195) scale(1 .94)"><g class="pc-l-orbit"><circle class="pc-l-spark" cx="0" cy="-149" r="22" fill="url(#pcSpark)" /></g></g>
+        <image class="pc-l-pl" href="assets/logo-pl.png" width="512" height="512" />
+        <image class="pc-l-pr" href="assets/logo-pr.png" width="512" height="512" />
+        <image class="pc-l-base" href="assets/logo-base.png" width="512" height="512" />
+        <image class="pc-l-flame" href="assets/logo-flame.png" width="512" height="512" />
+        <g mask="url(#pcLogoMask)"><rect class="pc-l-sheen" x="-200" y="0" width="200" height="512" fill="url(#pcSheenG)" /></g>
+      </svg>
+      <b class="pc-sp-word" aria-label="Presenze"><span style="--i:0">P</span><span style="--i:1">r</span><span style="--i:2">e</span><span style="--i:3">s</span><span style="--i:4">e</span><span style="--i:5">n</span><span style="--i:6">z</span><span style="--i:7">e</span></b>
+      <i class="pc-sp-line"></i>
       <small>turni e servizi in chiesa</small>
     </div>
   </div>
@@ -45,7 +72,7 @@
   </div>
 
   <noscript>Per usare l'app serve JavaScript attivo.</noscript>
-  <script src="kit/kit.js?v=8"></script>
-  <script type="module" src="js/app.js?v=8"></script>
+  <script src="kit/kit.js?v=9"></script>
+  <script type="module" src="js/app.js?v=9"></script>
 </body>
 </html>
