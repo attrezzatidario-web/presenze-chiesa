@@ -61,7 +61,7 @@
    e un riflesso attraversa il logo ogni tanto. Solo transform, opacity e il tratto della maschera. */
 .brand { gap: 0; }
 .pc-logo { position: relative; display: block; line-height: 0; isolation: isolate; }
-.pc-hmark { display: block; width: 62px; height: auto; overflow: visible; }
+.pc-hmark { display: block; width: 62px; height: auto; overflow: hidden; }
 .pc-hmark image, .pc-hmark g, .pc-hmark ellipse, .pc-hmark rect { transform-box: view-box; }
 .pc-h-draw { fill: none; stroke: #fff; stroke-width: 74; stroke-dasharray: 1 1; stroke-dashoffset: 1; animation: pcDraw .95s cubic-bezier(.65, 0, .35, 1) .15s forwards; }
 .pc-h-pl, .pc-h-pr, .pc-h-base, .pc-h-flame, .pc-h-glow { opacity: 0; }
