@@ -467,6 +467,7 @@ html, body { background: var(--head-1); }
   .pc-me.on::before { background: rgba(255, 255, 255, .12); border-color: rgba(255, 255, 255, .24); }
   #me-ini { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: rgba(255, 255, 255, .12); }
   #me-ini.pc-me-av { background: none; }
+  .pc-me:has(.pc-me-av)::before { display: block; }
   .pc-me-name { display: grid; min-width: 0; line-height: 1.25; }
   .pc-me-name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; }
   .pc-me-name small { font-size: 12px; font-weight: 500; color: rgba(255, 255, 255, .55); letter-spacing: 0; }
@@ -506,7 +507,9 @@ html::before { content: none !important; animation: none !important; }
 .pc-av.has { background: none; box-shadow: 0 6px 16px -10px rgba(30, 20, 10, .7); overflow: hidden; padding: 0; }
 .pc-av svg, .pc-me-av svg, .pc-avd-prev svg { display: block; width: 100%; height: 100%; }
 .pc-av.xl { width: 84px; height: 84px; font-size: 26px; }
-.pc-me-av { display: block; width: 38px; height: 38px; border-radius: 50%; overflow: hidden; box-shadow: 0 0 0 2px rgba(255, 255, 255, .22); }
+.pc-me { padding: 0; }   /* i pulsanti hanno un margine interno di serie che spostava l'avatar */
+.pc-me-av { display: block; width: 100%; height: 100%; border-radius: 50%; overflow: hidden; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .35); }
+.pc-me:has(.pc-me-av)::before { display: none; }   /* un solo bordo attorno all'avatar */
 .pc-av-edit { position: relative; display: grid; justify-items: center; gap: 6px; padding: 0; border: 0; background: none; cursor: pointer; font: inherit; }
 .pc-av-edit i { font-style: normal; font-size: 12px; font-weight: 600; color: var(--accent); }
 .pc-av-edit .pc-av { transition: transform .2s var(--e-out); }
