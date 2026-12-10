@@ -152,21 +152,118 @@
 .pc-form .fld input[type=color] { width: 70px; padding: 4px; }
 .dlg .row-btn .pc-left { margin-right: auto; }
 
-/* ---------- Telefono e tablet ---------- */
+/* righe cliccabili (persone, ruoli): su telefono tutta la riga apre la modifica */
+.pc-tap { cursor: pointer !important; }
+.pc-chev { display: none; font-size: 22px; color: #b9b2aa; }
+.pc-open { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.pc-open-h { display: grid; gap: 2px; }
+.pc-open-r { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+.pc-open-r > span { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.pc-mark-who { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+
+/* ---------- Tablet ---------- */
+@media (max-width: 980px) {
+  .phead { padding: 16px 2px 14px; }
+}
+
+/* ---------- Telefono ---------- */
 @media (max-width: 560px) {
   .topbar { grid-template-columns: minmax(0, 1fr) auto; }
   .tools { justify-self: end; }
   .pc-logo-word { font-size: 20px; }
-  .pc-shift { grid-template-columns: auto minmax(0, 1fr); }
-  .pc-shift .pc-btns { grid-column: 1 / -1; justify-content: stretch; }
-  .pc-shift .pc-btns .btn { flex: 1; }
-  .pc-open { grid-template-columns: minmax(0, 1fr); }
-  .pc-open .pc-btns { justify-content: flex-start; }
+
+  /* intestazione più bassa: si arriva prima ai contenuti */
+  .phead { padding: 12px 2px 12px; }
+  .phead h1 { font-size: 30px; margin-top: 6px; }
+  .eyebrow, .psub { font-size: 13.5px; }
+  .psub { margin-top: 6px; }
+  .pc-acts { margin-top: 12px; gap: 8px; }
+  .pc-acts .btn.white { height: 44px; padding: 0 18px; font-size: 14px; }
+  .pc-legend { margin-top: 10px; gap: 4px 12px; font-size: 12px; }
+
+  /* indicatori compatti: niente mini-grafici, stanno tutti nel primo schermo */
+  .kps { gap: 8px; }
+  .kps.pc-k3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .kp { padding: 11px 12px; border-radius: 16px; }
+  .kp small { font-size: 12px; line-height: 1.25; }
+  .kp b { font-size: 24px; margin-top: 4px; }
+  .kp .kp-s { font-size: 11.5px; line-height: 1.3; }
+  .kp .kp-viz { display: none; }
+  .grid2 { gap: 10px; }
+  .grid2[style] { margin-top: 10px !important; }
+  .card { margin-bottom: 10px; }
+  .card-h { margin-bottom: 10px; }
+  .card-h h3 { font-size: 16px; }
+
+  /* i miei turni */
+  .rows { gap: 8px; }
+  .row { padding: 12px; }
+  .pc-shift { grid-template-columns: auto minmax(0, 1fr); gap: 10px 12px; }
+  .pc-shift .pc-btns { grid-column: 1 / -1; }
+  .pc-shift .pc-btns .btn { flex: 1; height: 42px; font-size: 14px; }
+  .pc-day { width: 48px; height: 52px; }
+
+  /* turni da coprire */
+  .pc-open-r .btn { flex: none; }
+
+  /* calendario */
+  .pc-events { gap: 10px; }
+  .pc-ev .card-h { margin-bottom: 6px; }
+  .pc-slots li { padding: 10px 0; }
+
+  /* presenze: nome e scelta sulla stessa riga */
+  .pc-mark-row { flex-wrap: nowrap; padding: 8px 0; border-top: 1px solid var(--line); }
+  .pc-mark-ev h4 + .pc-mark-row { border-top: 0; }
+  .pc-mark-row .pc-mark-who { flex-direction: column; align-items: flex-start; gap: 3px; }
+  .pc-mark-who .pc-role { height: 20px; font-size: 11px; padding: 0 8px; }
+  .pc-seg { flex: none; }
+  .pc-seg button { padding: 0 11px; }
+
+  /* riepilogo: una riga compatta per persona */
+  .tbl tbody tr { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px 8px; padding: 10px 4px; }
+  .tbl td::before { font-size: 9.5px; }
+  .pc-bar { display: none; }
+
+  /* persone e ruoli: tutta la riga si tocca, al posto di «Modifica» una freccia */
+  .pc-person, .pc-roles-list .row { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }
+  .pc-edit { display: none !important; }
+  .pc-chev { display: block; }
+  .pc-av { width: 40px; height: 40px; font-size: 13px; }
+  .pc-av.lg { width: 52px; height: 52px; font-size: 17px; }
+
+  /* finestre */
   .pc-two { grid-template-columns: 1fr; }
+  .dlg .row-btn .btn { height: 44px; padding: 0 18px; font-size: 14px; }
+  .dlg .row-btn .pc-left { margin-right: auto; }
+}
+
+/* ---------- Schermi a tocco: bersagli più grandi ---------- */
+@media (pointer: coarse) {
+  .btn.sm { height: 38px; padding: 0 14px; font-size: 13px; }
+  .pc-people .chip { height: 36px; padding-left: 13px; font-size: 13px; }
+  .pc-x { width: 28px; height: 28px; font-size: 16px; }
+  .pc-pick { height: 36px; padding: 0 12px; font-size: 13px !important; }
+  .pc-seg button { height: 36px; font-size: 13px; }
+  .pc-step button { width: 38px; height: 38px; }
+  .pc-check input { width: 22px; height: 22px; }
+  .pc-check { min-height: 32px; }
+  .chip-f { height: 40px; }
+  .crumbs button { padding: 9px 14px; }
+}
+
+/* menu in basso: sempre dentro lo schermo, voci della stessa larghezza */
+@media (max-width: 980px) {
+  .nav { width: min(560px, calc(100% - 20px)); display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; padding: 5px; }
+  .nav-tab { min-width: 0; height: 46px; padding: 0 4px; font-size: 14px; overflow: hidden; text-overflow: ellipsis; }
+  /* sfumatura dietro il menu: il contenuto non si legge sotto la barra */
+  .window::after { content: ''; position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; height: calc(96px + env(safe-area-inset-bottom)); pointer-events: none;
+    background: linear-gradient(180deg, rgba(236, 231, 225, 0), rgba(236, 231, 225, .92) 45%, var(--page)); }
+  .main { padding-bottom: calc(110px + env(safe-area-inset-bottom)); }
+  .topbar { z-index: 60; }   /* il menu (dentro la testata) resta sopra la sfumatura */
 }
 @media (max-width: 400px) {
-  .nav { gap: 2px; padding: 5px; }
-  .nav-tab { height: 42px; padding: 0 10px; font-size: 12.5px; }
+  .nav-tab { height: 42px; font-size: 12.5px; }
+  .kps.pc-k3 .kp b { font-size: 21px; }
 }
 
 /* ridisegno dopo un salvataggio: niente animazioni di entrata ripetute */

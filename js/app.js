@@ -202,10 +202,12 @@ const VIEWS = {
         </span>
       </div>`).join('') : empty('Nessun turno in programma.');
 
-    const openHtml = open.length ? open.map(({ ev, rid, free }, n) => `
+    const byEvent = [];
+    open.forEach((o) => { let g = byEvent.find((x) => x.ev === o.ev); if (!g) byEvent.push(g = { ev: o.ev, items: [] }); g.items.push(o); });
+    const openHtml = byEvent.length ? byEvent.map(({ ev, items }, n) => `
       <div class="row pc-open" style="--n:${n}">
-        <span><b>${esc(ev.title)}</b><br><small>${esc(when(ev))}</small><span class="pc-tags">${roleTag(roleById(rid))}<span class="chip">${plural(free, 'posto libero', 'posti liberi')}</span></span></span>
-        <span class="pc-btns"><button type="button" class="btn sm primary" data-act="volunteer" data-event="${ev.id}" data-role="${rid}">Mi offro</button></span>
+        <span class="pc-open-h"><b>${esc(ev.title)}</b><small>${esc(when(ev))}</small></span>
+        ${items.map(({ rid, free }) => `<span class="pc-open-r"><span>${roleTag(roleById(rid))}<small>${plural(free, 'posto libero', 'posti liberi')}</small></span><button type="button" class="btn sm primary" data-act="volunteer" data-event="${ev.id}" data-role="${rid}">Mi offro</button></span>`).join('')}
       </div>`).join('') : empty('Tutti i turni dei tuoi ruoli sono coperti.');
 
     const weekday = fmtDate(todayISO(), { weekday: 'long' });
@@ -219,7 +221,7 @@ const VIEWS = {
       </div>
       <div class="grid2" style="margin-top:14px">
         <div class="card rv"><div class="card-h"><h3>I miei prossimi turni</h3><span class="muted small">${plural(mine.length, 'turno', 'turni')}</span></div><div class="rows">${mineHtml}</div></div>
-        <div class="card rv"><div class="card-h"><h3>Turni da coprire nei tuoi ruoli</h3>${open.length ? `<span class="chip bad">${open.length}</span>` : ''}</div><div class="rows">${openHtml}</div></div>
+        <div class="card rv"><div class="card-h"><h3>Turni da coprire nei tuoi ruoli</h3>${open.length ? `<span class="chip bad">${plural(open.length, 'posto', 'posti')}</span>` : ''}</div><div class="rows">${openHtml}</div></div>
       </div>`;
   },
 
@@ -302,7 +304,7 @@ const VIEWS = {
       return `<div class="pc-mark-ev ${i >= 3 ? 'xtra' : ''}">
         <h4>${esc(ev.title)} <small>· ${esc(fmtDate(ev.date))}</small></h4>
         ${list.length ? list.map((a) => `<div class="pc-mark-row">
-            <span><b>${esc(userById(a.userId)?.name || 'Utente rimosso')}</b>${roleTag(roleById(a.roleId))}</span>
+            <span class="pc-mark-who"><b>${esc(userById(a.userId)?.name || 'Utente rimosso')}</b>${roleTag(roleById(a.roleId))}</span>
             <span class="pc-seg">
               <button type="button" class="${a.presence === PRESENCE.PRESENTE ? 'on ok' : ''}" data-act="presence" data-id="${a.id}" data-value="presente">Presente</button>
               <button type="button" class="${a.presence === PRESENCE.ASSENTE ? 'on bad' : ''}" data-act="presence" data-id="${a.id}" data-value="assente">Assente</button>
@@ -312,7 +314,7 @@ const VIEWS = {
 
     return `
       ${phead('Presenze', 'Chi c’era', 'Segna le presenze dei servizi passati e guarda il riepilogo')}
-      <div class="kps">
+      <div class="kps pc-k3">
         <div class="kp rv"><small>Servizi passati</small><b data-count="${past.length}">${past.length}</b><span class="kp-s">${plural(pastAssign.length, 'turno', 'turni')} assegnati</span>${segs(marked.length, pastAssign.length, 'segnati')}</div>
         <div class="kp ${toMark ? 'warn' : 'good'} rv"><small>Da segnare</small><b data-count="${toMark}">${toMark}</b><span class="kp-s">${toMark ? 'presenze mancanti' : 'tutto segnato'}</span>${segs(toMark, pastAssign.length, 'da segnare')}</div>
         <div class="kp good rv"><small>Presenza media</small><b>${marked.length ? Math.round((present / marked.length) * 100) + '%' : '—'}</b><span class="kp-s">${present} su ${marked.length} segnati</span>${segs(present, marked.length, 'presenti')}</div>
@@ -346,11 +348,11 @@ const VIEWS = {
       ${phead('Gestione', 'Persone', plural(users.length, 'account', 'account'), '<div class="pc-acts"><button type="button" class="btn white" data-act="new-user">+ Nuovo account</button></div>')}
       <nav class="crumbs"><button type="button" data-go="gestione">Gestione</button><i>›</i><b>Persone</b></nav>
       <div class="card rv"><div class="pc-people-grid rows">${users.map((u, n) => `
-        <div class="row pc-person ${u.active ? '' : 'off'}" style="--n:${n}">
+        <div class="row pc-person pc-tap ${u.active ? '' : 'off'}" style="--n:${n}" data-act="edit-user" data-id="${u.id}">
           <span class="pc-av">${esc(initials(u.name))}</span>
           <span><b>${esc(u.name)}</b> ${u.isAdmin ? '<span class="chip blue">Admin</span>' : ''} ${u.active ? '' : '<span class="chip">Disattivato</span>'}<br><small>@${esc(u.username)}</small>
             <span class="pc-tags">${(u.roleIds || []).map((r) => roleTag(roleById(r))).join('') || '<small class="muted">Nessun ruolo</small>'}</span></span>
-          <button type="button" class="btn sm" data-act="edit-user" data-id="${u.id}">Modifica</button>
+          <button type="button" class="btn sm pc-edit" data-act="edit-user" data-id="${u.id}">Modifica</button><span class="pc-chev">›</span>
         </div>`).join('')}</div></div>`;
   },
 
@@ -360,8 +362,8 @@ const VIEWS = {
       <nav class="crumbs"><button type="button" data-go="gestione">Gestione</button><i>›</i><b>Ruoli</b></nav>
       <div class="card rv"><div class="rows pc-roles-list">${state.roles.map((r, n) => {
         const k = state.users.filter((u) => (u.roleIds || []).includes(r.id)).length;
-        return `<div class="row" style="--n:${n}"><span class="pc-swatch" style="--c:${esc(r.color)}"></span><span><b>${esc(r.name)}</b><br><small>${plural(k, 'persona', 'persone')}</small></span>
-          <button type="button" class="btn sm" data-act="edit-role" data-id="${r.id}">Modifica</button></div>`;
+        return `<div class="row pc-tap" style="--n:${n}" data-act="edit-role" data-id="${r.id}"><span class="pc-swatch" style="--c:${esc(r.color)}"></span><span><b>${esc(r.name)}</b><br><small>${plural(k, 'persona', 'persone')}</small></span>
+          <button type="button" class="btn sm pc-edit" data-act="edit-role" data-id="${r.id}">Modifica</button><span class="pc-chev">›</span></div>`;
       }).join('') || empty('Nessun ruolo: creane uno.')}</div></div>`;
   },
 
