@@ -1,6 +1,6 @@
 import { CONFIG } from './config.js';
 import { createApi } from './data/index.js';
-import { STATUS, PRESENCE } from './data/rules.js';
+import { STATUS, PRESENCE, checkAssignment, checkAssignmentDelete } from './data/rules.js';
 import { esc, fmtDate, todayISO, initials } from './util.js';
 
 // Grafica e movimento: kit/kit.js (window.KIT), caricato prima di questo file.
@@ -11,65 +11,157 @@ const state = { me: null, users: [], roles: [], events: [], assignments: [], sho
 const $ = (sel, root = document) => root.querySelector(sel);
 const main = $('#app');
 
-/* ---------- Avvio ---------- */
+/* ---------- Avvio ----------
+   Apertura istantanea: l'app mostra subito gli ultimi dati salvati sul telefono e intanto
+   li aggiorna dal foglio Google in sottofondo. */
 
-/* ---------- App installata su iPhone ----------
-   Alcune versioni di iOS, nelle app aggiunte alla schermata Home, mettono la pagina sotto la barra
-   dell'ora ma la accorciano della stessa altezza: gli elementi «fissi in basso» restano troppo in alto.
-   Qui si misura la differenza e si passa al CSS come --pc-gap, che riporta giù il menu. */
+const CACHE_KEY = 'presenze.cache.v1';
+const DATA_KEYS = ['users', 'roles', 'events', 'assignments'];
 const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-const screenInfo = { gap: 0, top: 0, bottom: 0 };
-function fitStandalone() {
-  const root = document.documentElement;
-  const probe = document.createElement('div');
-  probe.style.cssText = 'position:fixed;left:0;top:0;visibility:hidden;pointer-events:none;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)';
-  document.body.appendChild(probe);
-  const cs = getComputedStyle(probe);
-  screenInfo.top = parseFloat(cs.paddingTop) || 0;
-  screenInfo.bottom = parseFloat(cs.paddingBottom) || 0;
-  probe.remove();
-  let gap = 0;
-  if (isStandalone() && /iphone|ipad|ipod/i.test(navigator.userAgent + ' ' + navigator.platform)) {
-    const portrait = innerHeight >= innerWidth;
-    const full = portrait ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
-    const diff = Math.round(full - innerHeight);
-    // la pagina parte sotto la barra dell'ora (margine in alto > 0) ma finisce prima del fondo dello schermo
-    if (screenInfo.top > 0 && diff > 8 && diff < 140) gap = diff;
-  }
-  screenInfo.gap = gap;
-  root.style.setProperty('--pc-gap', gap + 'px');
-  root.classList.toggle('pc-gapfix', gap > 0);
+
+function saveCache() {
+  if (!state.me) return;
+  try {
+    const data = { me: state.me, at: Date.now() };
+    DATA_KEYS.forEach((k) => { data[k] = state[k]; });
+    localStorage.setItem(CACHE_KEY, JSON.stringify(data));
+  } catch { /* memoria piena: si va avanti senza */ }
 }
-fitStandalone();
-addEventListener('resize', fitStandalone);
-addEventListener('orientationchange', () => setTimeout(fitStandalone, 300));
+function readCache() {
+  try { return JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); } catch { return null; }
+}
+const clearCache = () => localStorage.removeItem(CACHE_KEY);
 
 async function start() {
-  const minSplash = new Promise((r) => setTimeout(r, CONFIG.splashMs));
-  try {
-    await api.init();
-    state.me = await api.me();
-    if (state.me) await refresh(false);
-  } catch (err) {
-    state.me = null;
-    KIT.toast(err.message, true);
+  const cached = readCache();
+  await api.init().catch(() => {});
+  if (cached?.me) {
+    // dati salvati: si apre subito, poi si aggiornano
+    DATA_KEYS.forEach((k) => { state[k] = cached[k] || []; });
+    state.me = cached.me;
+    await new Promise((r) => setTimeout(r, Math.min(CONFIG.splashMs, 700)));
+    hideSplash();
+    showApp();
+    sync();
+  } else {
+    const minSplash = new Promise((r) => setTimeout(r, CONFIG.splashMs));
+    try {
+      state.me = await api.me();
+      if (state.me) await refresh(false);
+    } catch (err) {
+      state.me = null;
+      KIT.toast(err.message, true);
+    }
+    await minSplash;
+    hideSplash();
+    state.me ? showApp() : renderLogin();
   }
-  await minSplash;
-  const splash = $('#splash');
-  splash.classList.add('out');
-  setTimeout(() => splash.remove(), 600);
-  state.me ? showApp() : renderLogin();
   KIT.spotlight();
   KIT.noZoom();
   KIT.pwa({ name: 'Presenze', icon: 'icone/icona-192.png' });
   KIT.autoUpdate('app.js');
+  // aggiornamento automatico: quando si torna sull'app e ogni minuto mentre è aperta
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
+  setInterval(() => { if (!document.hidden) sync(); }, 60000);
+}
+
+function hideSplash() {
+  const splash = $('#splash');
+  if (!splash) return;
+  splash.classList.add('out');
+  setTimeout(() => splash.remove(), 600);
 }
 
 async function refresh(draw = true) {
-  Object.assign(state, await api.loadAll());
+  const data = await api.loadAll();
+  const before = JSON.stringify(DATA_KEYS.map((k) => state[k]));
+  DATA_KEYS.forEach((k) => { state[k] = data[k] || []; });
   const fresh = state.users.find((u) => u.id === state.me.id);
   if (fresh) state.me = { ...state.me, ...fresh };
-  if (draw) render(true);
+  saveCache();
+  if (draw && before !== JSON.stringify(DATA_KEYS.map((k) => state[k]))) render(true);
+}
+
+// aggiornamento in sottofondo (mai mentre ci sono salvataggi in corso)
+let syncing = false;
+async function sync() {
+  if (!state.me || syncing || queueLen) return;
+  syncing = true;
+  try {
+    await refresh(true);
+  } catch (err) {
+    if (/sessione|accedi|account non attivo/i.test(err.message)) {
+      clearCache();
+      state.me = null;
+      KIT.toast(err.message, true);
+      renderLogin();
+    }
+    // senza linea: si resta sui dati salvati
+  } finally {
+    syncing = false;
+  }
+}
+
+/* ---------- Salvataggi in sottofondo ----------
+   Ogni modifica cambia subito lo schermo; il foglio Google viene aggiornato dopo, in ordine.
+   Se il salvataggio non riesce, lo schermo torna com'era e compare un avviso. */
+
+let queue = Promise.resolve();
+let queueLen = 0;
+const idMap = {};                       // id provvisori → id veri dati dal foglio
+const realId = (id) => idMap[id] || id;
+const tmpId = () => 'tmp-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+function setSaving() {
+  const el = $('#pc-sync');
+  if (el) el.hidden = queueLen === 0;
+}
+
+function replaceId(tmp, real) {
+  if (!real || tmp === real) return;
+  idMap[tmp] = real;
+  DATA_KEYS.forEach((k) => state[k].forEach((x) => {
+    if (x.id === tmp) x.id = real;
+    if (x.eventId === tmp) x.eventId = real;
+    if (x.userId === tmp) x.userId = real;
+    if (x.roleId === tmp) x.roleId = real;
+    if (Array.isArray(x.roleIds)) x.roleIds = x.roleIds.map((r) => (r === tmp ? real : r));
+    if (x.needs && tmp in x.needs) { x.needs[real] = x.needs[tmp]; delete x.needs[tmp]; }
+  }));
+}
+
+/**
+ * local(): cambia lo stato subito (può lanciare un errore: allora non succede nulla).
+ * remote(): salva sul foglio; se restituisce { tmp, id } l'id provvisorio viene sostituito.
+ */
+function mutate(local, remote, okMsg) {
+  const snapshot = JSON.stringify(DATA_KEYS.map((k) => state[k]));
+  try {
+    local();
+  } catch (ex) {
+    KIT.toast(ex.message, true);
+    return;
+  }
+  render(true);
+  saveCache();
+  if (okMsg) KIT.toast(okMsg);
+  queueLen++;
+  setSaving();
+  queue = queue.then(async () => {
+    try {
+      const r = await remote();
+      if (r && r.tmp) { replaceId(r.tmp, r.id); saveCache(); }
+    } catch (ex) {
+      const old = JSON.parse(snapshot);
+      DATA_KEYS.forEach((k, i) => { state[k] = old[i]; });
+      render(true);
+      saveCache();
+      KIT.toast('Non salvato: ' + ex.message, true);
+    } finally {
+      queueLen--;
+      setSaving();
+    }
+  });
 }
 
 /* ---------- Dati di comodo ---------- */
@@ -416,7 +508,6 @@ const VIEWS = {
         <div class="card rv"><div class="card-h"><h3>App</h3></div>
           <div class="pc-stack">
             <p class="muted small">Per installarla: su iPhone tocca <b>Condividi → Aggiungi alla schermata Home</b>; su Android e computer usa il pulsante <b>Installa</b> in alto o nel menu del browser.</p>
-            <p class="muted small">Schermo ${innerWidth}×${innerHeight} su ${screen.width}×${screen.height} · margini ${Math.round(screenInfo.top)}/${Math.round(screenInfo.bottom)} · correzione ${screenInfo.gap} · ${isStandalone() ? 'app installata' : 'browser'}</p>
             ${api.mode === 'local' ? `<p class="muted small">Modalità demo: i dati restano solo in questo browser.</p>${me.isAdmin ? '<button type="button" class="btn" data-act="reset-demo">Ripristina dati di prova</button>' : ''}` : ''}
             <button type="button" class="btn danger" data-act="logout">Esci</button>
           </div>
@@ -437,13 +528,12 @@ function formDialog(title, body, onSubmit, { submit = 'Salva', extra = '' } = {}
     const input = $('input', step.parentElement);
     input.value = Math.max(0, Math.min(20, Number(input.value || 0) + Number(step.dataset.step)));
   });
-  form.addEventListener('submit', async (e) => {
+  form.addEventListener('submit', (e) => {
     e.preventDefault();
     const err = $('.pc-err', form);
     try {
-      await onSubmit(new FormData(form));
+      onSubmit(new FormData(form)); // controlla e cambia subito lo schermo; il salvataggio va in sottofondo
       d.remove();
-      await refresh();
     } catch (ex) {
       err.textContent = ex.message;
       err.hidden = false;
@@ -465,16 +555,21 @@ function eventDialog(ev = null) {
     </div>
     <label class="fld"><small>Note (facoltative)</small><input name="notes" value="${esc(ev?.notes || '')}" placeholder="Es. Santa Cena, battesimi…"></label>
     <fieldset><legend>Persone richieste per ruolo</legend><div class="pc-needs">${rows || '<small class="muted">Crea prima i ruoli in Gestione.</small>'}</div></fieldset>`,
-  async (f) => {
+  (f) => {
     const newNeeds = {};
     state.roles.forEach((r) => { const n = Number(f.get('need-' + r.id)); if (n > 0) newNeeds[r.id] = n; });
-    await api.saveEvent({ id: ev?.id, title: f.get('title'), date: f.get('date'), time: f.get('time'), notes: f.get('notes'), needs: newNeeds });
+    const title = String(f.get('title') || '').trim();
+    if (!title || !f.get('date')) throw new Error('Titolo e data sono obbligatori.');
+    saveEventOpt({ id: ev?.id, title, date: f.get('date'), time: f.get('time') || '', notes: f.get('notes') || '', needs: newNeeds }, ev ? 'Evento aggiornato' : 'Evento creato');
   }, { extra: ev ? '<button type="button" class="btn sm danger pc-left" data-del>Elimina</button>' : '' });
   const del = $('[data-del]', d);
   if (del) del.onclick = () => {
     if (!confirm(`Eliminare "${ev.title}" del ${fmtDate(ev.date)} e tutti i suoi turni?`)) return;
     d.remove();
-    run(() => api.deleteEvent(ev.id), 'Evento eliminato');
+    mutate(() => {
+      state.events = state.events.filter((x) => x.id !== ev.id);
+      state.assignments = state.assignments.filter((a) => a.eventId !== ev.id);
+    }, () => api.deleteEvent(realId(ev.id)), 'Evento eliminato');
   };
 }
 
@@ -489,18 +584,20 @@ function userDialog(u = null) {
     <fieldset><legend>Ruoli</legend><div class="pc-checks">${roles || '<small class="muted">Nessun ruolo creato.</small>'}</div></fieldset>
     <label class="pc-check"><input type="checkbox" name="isAdmin" ${u?.isAdmin ? 'checked' : ''}>Amministratore (gestisce tutto)</label>
     ${u ? `<label class="pc-check"><input type="checkbox" name="active" ${u.active ? 'checked' : ''}>Account attivo</label>` : ''}`,
-  async (f) => {
-    await api.saveUser({
-      id: u?.id, name: f.get('name'), username: f.get('username'), roleIds: f.getAll('role'),
+  (f) => {
+    saveUserOpt({
+      id: u?.id, name: String(f.get('name') || '').trim(), username: String(f.get('username') || '').trim().toLowerCase(), roleIds: f.getAll('role'),
       isAdmin: f.get('isAdmin') === 'on', active: u ? f.get('active') === 'on' : true,
     }, f.get('password') || undefined);
-    KIT.toast(u ? 'Account aggiornato' : 'Account creato');
   }, { extra: u && u.id !== state.me.id ? '<button type="button" class="btn sm danger pc-left" data-del>Elimina</button>' : '' });
   const del = $('[data-del]', d);
   if (del) del.onclick = () => {
     if (!confirm(`Eliminare l'account di ${u.name}? Verranno tolti anche i suoi turni.`)) return;
     d.remove();
-    run(() => api.deleteUser(u.id), 'Account eliminato');
+    mutate(() => {
+      state.users = state.users.filter((x) => x.id !== u.id);
+      state.assignments = state.assignments.filter((a) => a.userId !== u.id);
+    }, () => api.deleteUser(realId(u.id)), 'Account eliminato');
   };
 }
 
@@ -508,36 +605,105 @@ function roleDialog(r = null) {
   const d = formDialog(r ? 'Modifica ruolo' : 'Nuovo ruolo', `
     <label class="fld"><small>Nome del ruolo</small><input name="name" required value="${esc(r?.name || '')}" placeholder="Es. Postazione mixer"></label>
     <label class="fld"><small>Colore</small><input type="color" name="color" value="${esc(r?.color || '#14917f')}"></label>`,
-  async (f) => { await api.saveRole({ id: r?.id, name: f.get('name'), color: f.get('color') }); },
+  (f) => {
+    const name = String(f.get('name') || '').trim();
+    if (!name) throw new Error('Il ruolo deve avere un nome.');
+    saveRoleOpt({ id: r?.id, name, color: f.get('color') || '#666666' });
+  },
   { extra: r ? '<button type="button" class="btn sm danger pc-left" data-del>Elimina</button>' : '' });
   const del = $('[data-del]', d);
   if (del) del.onclick = () => {
     if (!confirm(`Eliminare il ruolo "${r.name}"? Verrà tolto da persone, eventi e turni.`)) return;
     d.remove();
-    run(() => api.deleteRole(r.id), 'Ruolo eliminato');
+    mutate(() => {
+      state.roles = state.roles.filter((x) => x.id !== r.id);
+      state.users.forEach((x) => { x.roleIds = (x.roleIds || []).filter((id) => id !== r.id); });
+      state.events.forEach((e) => { if (e.needs) delete e.needs[r.id]; });
+      state.assignments = state.assignments.filter((a) => a.roleId !== r.id);
+    }, () => api.deleteRole(realId(r.id)), 'Ruolo eliminato');
   };
 }
 
-/* ---------- Azioni ---------- */
+/* ---------- Azioni (subito sullo schermo, salvataggio in sottofondo) ---------- */
 
-async function run(fn, okMsg) {
-  try {
-    await fn();
-    await refresh();
-    if (okMsg) KIT.toast(okMsg);
-  } catch (ex) {
-    KIT.toast(ex.message, true);
-  }
+const mapNeeds = (needs) => Object.fromEntries(Object.entries(needs || {}).map(([k, v]) => [realId(k), v]));
+
+function saveAssignmentOpt(change, okMsg) {
+  const existing = change.id ? state.assignments.find((a) => a.id === change.id) : null;
+  let next;
+  mutate(() => {
+    next = { ...(existing || {}), ...change, presence: change.presence ?? existing?.presence ?? '' };
+    if (!next.id) next.id = tmpId();
+    checkAssignment({ me: state.me, next, existing, event: eventById(next.eventId), assignments: state.assignments, today: todayISO() });
+    if (existing) Object.assign(existing, next); else state.assignments.push(next);
+  }, async () => {
+    const payload = { ...next, id: existing ? realId(next.id) : undefined, eventId: realId(next.eventId), roleId: realId(next.roleId), userId: realId(next.userId) };
+    const row = await api.saveAssignment(payload);
+    return existing ? null : { tmp: next.id, id: row.id };
+  }, okMsg);
+}
+
+function deleteAssignmentOpt(id) {
+  const existing = state.assignments.find((a) => a.id === id);
+  mutate(() => {
+    checkAssignmentDelete({ me: state.me, existing, event: existing && eventById(existing.eventId), today: todayISO() });
+    state.assignments = state.assignments.filter((a) => a.id !== id);
+  }, () => api.deleteAssignment(realId(id)));
+}
+
+function saveEventOpt(ev, okMsg) {
+  const isNew = !ev.id;
+  const id = ev.id || tmpId();
+  mutate(() => {
+    const row = { ...ev, id };
+    const e = state.events.find((x) => x.id === id);
+    if (e) Object.assign(e, row); else state.events.push(row);
+  }, async () => {
+    const row = await api.saveEvent({ ...ev, id: isNew ? undefined : realId(id), needs: mapNeeds(ev.needs) });
+    return isNew ? { tmp: id, id: row.id } : null;
+  }, okMsg);
+}
+
+function saveUserOpt(u, password) {
+  const isNew = !u.id;
+  if (!u.name || !u.username) throw new Error('Nome e nome utente sono obbligatori.');
+  if (state.users.some((x) => x.username === u.username && x.id !== u.id)) throw new Error('Nome utente già in uso.');
+  if (isNew && !password) throw new Error('Imposta una password per il nuovo account.');
+  if (password && String(password).length < 4) throw new Error('La password deve avere almeno 4 caratteri.');
+  if (u.id === state.me.id && (!u.isAdmin || !u.active)) throw new Error('Non puoi togliere l\'accesso amministratore al tuo account.');
+  const id = u.id || tmpId();
+  mutate(() => {
+    const row = { ...u, id };
+    const x = state.users.find((y) => y.id === id);
+    if (x) Object.assign(x, row); else state.users.push(row);
+    if (id === state.me.id) Object.assign(state.me, row);
+  }, async () => {
+    const row = await api.saveUser({ ...u, id: isNew ? undefined : realId(id), roleIds: (u.roleIds || []).map(realId) }, password);
+    return isNew ? { tmp: id, id: row.id } : null;
+  }, isNew ? 'Account creato' : 'Account aggiornato');
+}
+
+function saveRoleOpt(r) {
+  const isNew = !r.id;
+  const id = r.id || tmpId();
+  mutate(() => {
+    const row = { ...r, id };
+    const x = state.roles.find((y) => y.id === id);
+    if (x) Object.assign(x, row); else state.roles.push(row);
+  }, async () => {
+    const row = await api.saveRole({ ...r, id: isNew ? undefined : realId(id) });
+    return isNew ? { tmp: id, id: row.id } : null;
+  }, isNew ? 'Ruolo creato' : 'Ruolo aggiornato');
 }
 
 const ACTIONS = {
-  'set-status': (el) => run(() => api.saveAssignment({ ...state.assignments.find((a) => a.id === el.dataset.id), status: el.dataset.status }),
+  'set-status': (el) => saveAssignmentOpt({ id: el.dataset.id, status: el.dataset.status },
     el.dataset.status === STATUS.CONFERMATO ? 'Turno confermato, grazie!' : 'Segnato come non disponibile'),
-  volunteer: (el) => run(() => api.saveAssignment({ eventId: el.dataset.event, roleId: el.dataset.role, userId: state.me.id, status: STATUS.CONFERMATO, presence: '' }), 'Grazie! Sei in turno'),
-  unassign: (el) => run(() => api.deleteAssignment(el.dataset.id)),
+  volunteer: (el) => saveAssignmentOpt({ eventId: el.dataset.event, roleId: el.dataset.role, userId: state.me.id, status: STATUS.CONFERMATO, presence: '' }, 'Grazie! Sei in turno'),
+  unassign: (el) => deleteAssignmentOpt(el.dataset.id),
   presence: (el) => {
     const a = state.assignments.find((x) => x.id === el.dataset.id);
-    return run(() => api.saveAssignment({ ...a, presence: a.presence === el.dataset.value ? '' : el.dataset.value }));
+    saveAssignmentOpt({ id: a.id, presence: a.presence === el.dataset.value ? '' : el.dataset.value });
   },
   'show-past': (el) => { state.showPast = el.dataset.v === '1'; render(true); },
   'new-event': () => eventDialog(),
@@ -548,12 +714,16 @@ const ACTIONS = {
   'edit-role': (el) => roleDialog(roleById(el.dataset.id)),
   'reset-demo': async () => {
     if (!confirm('Ripristinare i dati di prova? Le modifiche fatte in questo browser andranno perse.')) return;
+    await queue;
+    clearCache();
     await api.resetDemo();
     state.me = null;
     renderLogin();
   },
   logout: async () => {
-    await api.logout();
+    await queue;
+    clearCache();
+    await api.logout().catch(() => {});
     state.me = null;
     renderLogin();
   },
@@ -573,7 +743,7 @@ document.addEventListener('change', (e) => {
   const el = e.target;
   if (el.dataset.act === 'assign' && el.value) {
     const name = userById(el.value)?.name;
-    run(() => api.saveAssignment({ eventId: el.dataset.event, roleId: el.dataset.role, userId: el.value, status: STATUS.ASSEGNATO, presence: '' }), `${name} assegnato al turno`);
+    saveAssignmentOpt({ eventId: el.dataset.event, roleId: el.dataset.role, userId: el.value, status: STATUS.ASSEGNATO, presence: '' }, `${name} assegnato al turno`);
   }
 });
 

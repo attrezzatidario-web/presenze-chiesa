@@ -259,15 +259,25 @@
   .crumbs button { padding: 9px 14px; }
 }
 
-/* zona dell'ora e bordi fuori pagina: scuri come la testata, la pagina resta chiara */
+/* bordi fuori pagina (rimbalzo in alto): scuri come la testata, la pagina resta chiara */
 html { background: #1d1714; }
-body { background: var(--page); min-height: calc(100svh + var(--pc-gap, 0px)); }
+body { background: var(--page); }
+
+/* salvataggio in corso: piccolo anello accanto al profilo */
+.pc-sync { display: grid; place-items: center; width: 28px; height: 28px; }
+.pc-sync i { width: 16px; height: 16px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .25); border-top-color: #fff; animation: spin .8s linear infinite; }
+
+/* movimento più rapido: l'app risponde subito */
+.word { animation-duration: .55s; animation-delay: calc(40ms + var(--i, 0) * 45ms); }
+.io .rv.go { animation-duration: .45s; }
+.main.pg-in { animation-duration: .26s; }
+.row, .tile, .tbl tbody tr { animation-duration: .3s; animation-delay: calc(var(--n, var(--i, 0)) * 14ms); }
+.go .kp-viz.kbars i { animation-duration: .5s; animation-delay: calc(.15s + var(--i, 0) * 30ms); }
+.go .kp-viz.segs i.on { animation-duration: .35s; animation-delay: calc(.2s + var(--i, 0) * 25ms); }
 
 /* menu in basso: sempre dentro lo schermo, voci della stessa larghezza */
 @media (max-width: 980px) {
-  .nav { bottom: calc(12px + env(safe-area-inset-bottom) - var(--pc-gap, 0px)); }
-  html.pwa .nav { bottom: calc(6px + env(safe-area-inset-bottom) - var(--pc-gap, 0px)); }
-  .window::after { bottom: calc(-1 * var(--pc-gap, 0px)); }
+  .nav { bottom: calc(10px + env(safe-area-inset-bottom)); }
   .nav { width: min(560px, calc(100% - 20px)); display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; padding: 5px; }
   .nav-tab { min-width: 0; height: 46px; padding: 0 4px; font-size: 14px; overflow: hidden; text-overflow: ellipsis; }
   /* sfumatura dietro il menu: il contenuto non si legge sotto la barra */
