@@ -152,6 +152,113 @@
 .pc-form .fld input[type=color] { width: 70px; padding: 4px; }
 .dlg .row-btn .pc-left { margin-right: auto; }
 
+
+/* ---------- Panoramica ---------- */
+.pc-dash { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 14px; align-items: start; }
+.pc-dash > .card { margin: 0; min-width: 0; }
+.pc-dash > .pc-nx { grid-row: span 2; }
+@media (min-width: 1250px) { .pc-dash { grid-template-columns: 1.25fr 1fr 1fr; } .pc-dash > .pc-nx { grid-row: span 2; } }
+.pc-day.big { width: 64px; height: 70px; border-radius: 18px; background: linear-gradient(160deg, var(--accent-2), var(--accent)); color: #fff; box-shadow: 0 12px 24px -14px rgba(20, 145, 127, .9); }
+.pc-day.big b { font-size: 28px; }
+.pc-nx-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 14px; align-items: center; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.pc-nx-head > span:nth-child(2) { display: grid; gap: 3px; min-width: 0; }
+.pc-nx-t { font-size: 18px; font-weight: 600; letter-spacing: -.01em; }
+.pc-nx-head small { color: var(--muted); font-size: 13px; }
+.pc-nx-note { color: var(--accent-deep) !important; }
+.pc-nx-cov { display: grid; justify-items: end; gap: 4px; }
+.pc-nx-roles { display: grid; }
+.pc-nx-r { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 10px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.pc-nx-r:last-child { border-bottom: 0; }
+.pc-nx-r .chip { height: 28px; }
+
+/* barra di copertura: verde confermati, arancio da confermare */
+.pc-cov { display: inline-flex; width: 84px; height: 7px; border-radius: 99px; background: rgba(40, 30, 20, .09); overflow: hidden; vertical-align: middle; }
+.pc-cov i { display: block; height: 100%; width: calc(var(--p, 0) * 100%); }
+.pc-cov i.ok { background: var(--ok); } .pc-cov i.warn { background: var(--warn-c); }
+.pc-cov-n { margin-left: 8px; font-size: 12px; font-weight: 700; color: var(--danger); font-variant-numeric: tabular-nums; }
+.pc-cov-n.full { color: var(--ok); }
+
+/* righe evento (prossimi servizi, altri eventi del mese) */
+button.row.pc-up { width: 100%; cursor: pointer !important; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; padding: 10px 12px; }
+.pc-up .pc-day { width: 46px; height: 50px; }
+.pc-up .pc-day b { font-size: 19px; }
+.pc-up-t { display: grid; gap: 2px; min-width: 0; }
+.pc-up-t b, .pc-up-t small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pc-up-c { display: inline-flex; align-items: center; }
+.pc-alerts { grid-template-columns: 1fr; }
+.pc-alerts .alert { width: 100%; }
+
+/* copertura per ruolo */
+.pc-rc { display: grid; grid-template-columns: minmax(0, 150px) minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 8px 0; }
+.pc-rc-bar { height: 8px; border-radius: 99px; background: rgba(40, 30, 20, .08); overflow: hidden; }
+.pc-rc-bar i { display: block; height: 100%; border-radius: inherit; background: var(--c); transform-origin: 0 50%; transform: scaleX(var(--p)); }
+.go .pc-rc-bar i, .go .pc-pp-bar i { animation: segOn .7s var(--e-out) backwards .2s; }
+.pc-rc small { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ink-2); }
+
+/* chi serve di più */
+.pc-pp { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 7px 0; }
+.pc-av.sm { width: 34px; height: 34px; font-size: 12px; }
+.pc-pp-t { display: grid; gap: 5px; min-width: 0; }
+.pc-pp-bar { height: 6px; border-radius: 99px; background: rgba(40, 30, 20, .07); overflow: hidden; }
+.pc-pp-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--accent-2), var(--accent)); transform-origin: 0 50%; transform: scaleX(var(--p)); }
+.pc-pp small { color: var(--muted); font-weight: 600; }
+.pc-quiet { margin: 10px 0 0; padding: 10px 12px; border-radius: var(--r-sm); background: var(--warn-soft); color: var(--warn); font-size: 12.5px; }
+.pc-quiet b { font-weight: 600; }
+
+/* ---------- Calendario del mese ---------- */
+.pc-calwrap { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.pc-calwrap .card { margin: 0; }
+.pc-cal { position: sticky; top: 12px; padding: 16px; }
+.pc-cal-h { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.pc-cal-h > b { flex: 1; text-align: center; font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
+.pc-cal-nav { width: 40px !important; height: 40px !important; color: var(--ink) !important; animation: none !important; }
+.pc-cal-nav::before { border-color: rgba(60, 40, 20, .12) !important; background: rgba(60, 40, 20, .04) !important; box-shadow: none !important; }
+.pc-cal-nav svg { width: 18px; height: 18px; }
+.pc-cal-w, .pc-cal-g { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.pc-cal-w span { padding: 4px 0 6px; text-align: center; font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--faint); }
+.pc-cal-d { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; min-height: 78px; padding: 8px 4px 6px; border: 0; border-radius: 14px; background: rgba(255, 255, 255, .7); box-shadow: inset 0 0 0 1px rgba(60, 40, 20, .06); transition: transform .3s var(--spring), background-color .2s, box-shadow .2s; }
+.pc-cal-d:hover { background: #fff; transform: translateY(-1px); }
+.pc-cal-d:active { transform: scale(.95); }
+.pc-cal-d b { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; font-size: 14.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pc-cal-d.out { opacity: .38; }
+.pc-cal-d.today b { box-shadow: inset 0 0 0 2px var(--accent); color: var(--accent-deep); }
+.pc-cal-d.has { background: #fff; }
+.pc-cal-d.mine::after { content: ''; position: absolute; top: 7px; right: 7px; width: 6px; height: 6px; border-radius: 50%; background: var(--blue); }
+.pc-cal-d.sel { background: #171411; box-shadow: 0 12px 22px -14px rgba(23, 20, 17, .9); }
+.pc-cal-d.sel b { color: #fff; box-shadow: none; }
+.pc-cal-d.sel .pc-cal-ev { color: rgba(255, 255, 255, .8); }
+.pc-cal-dots { display: flex; gap: 3px; }
+.pc-cal-dots i { width: 7px; height: 7px; border-radius: 50%; }
+.pc-cal-dots i.ok { background: var(--ok); } .pc-cal-dots i.warn { background: var(--warn-c); } .pc-cal-dots i.bad { background: var(--danger-c); } .pc-cal-dots i.past { background: var(--faint); }
+.pc-cal-ev { max-width: 100%; padding: 0 2px; font-size: 10.5px; line-height: 1.2; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pc-dayside { display: grid; gap: 14px; min-width: 0; scroll-margin-top: 12px; }
+.pc-day-h { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 14px 18px; }
+.pc-miss { display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border-radius: 999px; border: 1px dashed rgba(207, 63, 58, .45); color: var(--danger); font-size: 12px; font-weight: 600; }
+.pc-day-h h2 { margin: 2px 0 0; font-size: 22px; font-weight: 600; letter-spacing: -.02em; text-transform: none; color: var(--ink); }
+.pc-events.one { grid-template-columns: minmax(0, 1fr); }
+.pc-day-empty { margin: 0; }
+@media (max-width: 999px) {
+  .pc-calwrap { grid-template-columns: minmax(0, 1fr); }
+  .pc-cal { position: static; }
+  .pc-dash { grid-template-columns: minmax(0, 1fr); }
+  .pc-dash > .pc-nx { grid-row: auto; }
+}
+@media (max-width: 560px) {
+  .pc-cal { padding: 12px 10px; }
+  .pc-cal-w, .pc-cal-g { gap: 3px; }
+  .pc-cal-d { min-height: 52px; padding: 5px 2px; border-radius: 12px; }
+  .pc-cal-d b { width: 28px; height: 28px; font-size: 14px; }
+  .pc-cal-ev { display: none; }
+  .pc-cal-dots i { width: 6px; height: 6px; }
+  .pc-day-h h2 { font-size: 19px; }
+  .pc-day-h .btn { width: 100%; height: 44px; }
+  .pc-nx-head { grid-template-columns: auto minmax(0, 1fr); }
+  .pc-nx-cov { grid-column: 1 / -1; justify-items: start; }
+  .pc-nx-r { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .pc-rc { grid-template-columns: minmax(0, 1fr) 90px auto; }
+  .pc-up .pc-cov { width: 54px; }
+}
+
 /* righe cliccabili (persone, ruoli): su telefono tutta la riga apre la modifica */
 .pc-tap { cursor: pointer !important; }
 .pc-chev { display: none; font-size: 22px; color: #b9b2aa; }

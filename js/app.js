@@ -7,7 +7,7 @@ import { esc, fmtDate, todayISO, initials } from './util.js';
 const KIT = window.KIT;
 const { words, bars, segs } = KIT;
 const api = createApi();
-const state = { me: null, users: [], roles: [], events: [], assignments: [], showPast: false };
+const state = { me: null, users: [], roles: [], events: [], assignments: [], calMonth: '', calDay: '' };
 const $ = (sel, root = document) => root.querySelector(sel);
 const main = $('#app');
 
@@ -196,9 +196,9 @@ const NAV = [
   { id: 'presenze', label: 'Presenze', admin: true },
   { id: 'gestione', label: 'Gestione', admin: true },
 ];
-const ORDER = ['turni', 'calendario', 'presenze', 'gestione', 'persone', 'ruoli', 'profilo'];
+const ORDER = ['turni', 'miei', 'calendario', 'presenze', 'gestione', 'persone', 'ruoli', 'profilo'];
 const ADMIN_ONLY = ['presenze', 'gestione', 'persone', 'ruoli'];
-const NAV_OF = { persone: 'gestione', ruoli: 'gestione' };
+const NAV_OF = { persone: 'gestione', ruoli: 'gestione', miei: 'turni' };
 let current = '';
 
 function routeFromHash() {
@@ -211,7 +211,7 @@ function showApp() {
   $('#topbar').hidden = false;
   $('#me-ini').textContent = initials(state.me.name);
   $('#nav').innerHTML = NAV.filter((n) => !n.admin || state.me.isAdmin)
-    .map((n, i) => `<button type="button" class="nav-tab" data-go="${n.id}" style="--i:${i}">${n.label}</button>`).join('');
+    .map((n, i) => `<button type="button" class="nav-tab" data-go="${n.id}" style="--i:${i}">${n.id === 'turni' && state.me.isAdmin ? 'Panoramica' : n.label}</button>`).join('');
   current = '';
   render();
 }
@@ -289,6 +289,20 @@ function renderLogin() {
 
 const VIEWS = {
   turni() {
+    return state.me.isAdmin ? dashboard() : personal();
+  },
+
+  miei() {
+    return personal();
+  },
+
+  calendario() {
+    return calendarView();
+  },
+};
+
+function personal() {
+  {
     const me = state.me;
     const mineAll = state.assignments.filter((a) => a.userId === me.id).map((a) => ({ a, ev: eventById(a.eventId) })).filter((x) => x.ev);
     const mine = mineAll.filter((x) => !isPast(x.ev)).sort((x, y) => (x.ev.date + x.ev.time).localeCompare(y.ev.date + y.ev.time));
@@ -346,62 +360,270 @@ const VIEWS = {
         <div class="card rv"><div class="card-h"><h3>I miei prossimi turni</h3><span class="muted small">${plural(mine.length, 'turno', 'turni')}</span></div><div class="rows">${mineHtml}</div></div>
         <div class="card rv"><div class="card-h"><h3>Turni da coprire nei tuoi ruoli</h3>${open.length ? `<span class="chip bad">${plural(open.length, 'posto', 'posti')}</span>` : ''}</div><div class="rows">${openHtml}</div></div>
       </div>`;
-  },
+  }
+}
 
-  calendario() {
-    const admin = state.me.isAdmin;
-    const upcoming = state.events.filter((e) => !isPast(e));
-    const list = state.showPast ? sortEvents(state.events.filter(isPast), true) : sortEvents(upcoming);
-    const free = upcoming.reduce((s, ev) => s + openSlots(ev), 0);
+/* ---------- Panoramica (amministratore) ---------- */
 
-    const cards = list.map((ev, n) => {
-      const past = isPast(ev);
-      const slotsHtml = neededRoles(ev).map((rid) => {
-        const need = Number(ev.needs[rid]);
-        const slots = slotsOf(ev, rid);
-        const count = activeCount(slots);
-        const chips = slots.map((a) => {
-          const u = userById(a.userId);
-          const canRemove = admin || (a.userId === state.me.id && !past);
-          const mark = a.presence ? ` <em>${a.presence === PRESENCE.PRESENTE ? '✓' : '✗'}</em>` : '';
-          return `<span class="chip ${STATUS_CHIP[a.status]} ${canRemove ? '' : 'solo'}" title="${STATUS_TXT[a.status]}">${esc(u ? u.name : 'Utente rimosso')}${mark}${canRemove ? `<button type="button" class="pc-x" aria-label="Togli dal turno" data-act="unassign" data-id="${a.id}">×</button>` : ''}</span>`;
-        }).join('');
-        let add = '';
-        if (count < need) {
-          if (admin) {
-            const taken = new Set(slots.map((a) => a.userId));
-            const options = state.users.filter((u) => u.active && (u.roleIds || []).includes(rid) && !taken.has(u.id))
-              .sort((a, b) => a.name.localeCompare(b.name)).map((u) => `<option value="${u.id}">${esc(u.name)}</option>`).join('');
-            add = options ? `<select class="pc-pick" data-act="assign" data-event="${ev.id}" data-role="${rid}" aria-label="Assegna una persona"><option value="">+ Assegna</option>${options}</select>` : '<small class="muted">Nessuno con questo ruolo</small>';
-          } else if (!past && (state.me.roleIds || []).includes(rid) && !slots.some((a) => a.userId === state.me.id)) {
-            add = `<button type="button" class="btn sm primary" data-act="volunteer" data-event="${ev.id}" data-role="${rid}">Mi offro</button>`;
-          }
-        }
-        return `<li><div class="pc-slot-h">${roleTag(roleById(rid))}<span class="pc-count ${count >= need ? 'full' : ''}">${count}/${need}</span></div><div class="pc-people">${chips}${add}</div></li>`;
-      }).join('');
-      const freeN = openSlots(ev);
-      return `
-        <article class="card pc-ev rv ${past ? 'past' : ''}" style="--n:${n}">
-          <div class="card-h">
-            <div><h3>${esc(ev.title)}</h3><div class="pc-ev-when">${esc(when(ev))}</div></div>
-            ${admin ? `<span class="pc-btns"><button type="button" class="btn sm" data-act="edit-event" data-id="${ev.id}">Modifica</button></span>` : (freeN && !past ? `<span class="chip warn">${plural(freeN, 'posto libero', 'posti liberi')}</span>` : '')}
-          </div>
-          ${ev.notes ? `<p class="pc-note">${esc(ev.notes)}</p>` : ''}
-          <ul class="pc-slots">${slotsHtml || '<li class="muted">Nessun ruolo richiesto.</li>'}</ul>
-        </article>`;
+const DAY = 864e5;
+const dateOf = (iso) => new Date(iso + 'T00:00:00');
+const daysFrom = (iso) => Math.round((dateOf(iso) - dateOf(todayISO())) / DAY);
+const addDaysISO = (iso, n) => { const d = dateOf(iso); d.setDate(d.getDate() + n); return toISODate(d); };
+function toISODate(d) { const p = (x) => String(x).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; }
+function coverage(ev) {
+  let need = 0, filled = 0, confirmed = 0;
+  neededRoles(ev).forEach((rid) => {
+    const n = Number(ev.needs[rid]);
+    const slots = slotsOf(ev, rid).filter((a) => a.status !== STATUS.RIFIUTATO);
+    need += n;
+    filled += Math.min(n, slots.length);
+    confirmed += Math.min(n, slots.filter((a) => a.status === STATUS.CONFERMATO).length);
+  });
+  return { need, filled, confirmed, open: need - filled };
+}
+function inDays(iso) {
+  const d = daysFrom(iso);
+  if (d === 0) return 'oggi';
+  if (d === 1) return 'domani';
+  if (d === -1) return 'ieri';
+  return d > 0 ? `tra ${d} giorni` : `${-d} giorni fa`;
+}
+function greeting() {
+  const h = new Date().getHours();
+  return h < 13 ? 'Buongiorno' : h < 18 ? 'Buon pomeriggio' : 'Buonasera';
+}
+function coverBar(c) {
+  const pct = c.need ? c.filled / c.need : 1;
+  return `<span class="pc-cov" title="${c.filled} su ${c.need} posti coperti"><i class="ok" style="--p:${c.need ? c.confirmed / c.need : 0}"></i><i class="warn" style="--p:${c.need ? (c.filled - c.confirmed) / c.need : 0}"></i></span><small class="pc-cov-n ${pct >= 1 ? 'full' : ''}">${c.filled}/${c.need}</small>`;
+}
+
+function dashboard() {
+  const me = state.me;
+  const today = todayISO();
+  const upcoming = sortEvents(state.events.filter((e) => !isPast(e)));
+  const next30 = upcoming.filter((e) => daysFrom(e.date) <= 30);
+  const cov30 = next30.reduce((t, ev) => { const c = coverage(ev); t.need += c.need; t.filled += c.filled; t.confirmed += c.confirmed; return t; }, { need: 0, filled: 0, confirmed: 0 });
+  const futureAssign = state.assignments.filter((a) => { const ev = eventById(a.eventId); return ev && !isPast(ev); });
+  const toConfirm = futureAssign.filter((a) => a.status === STATUS.ASSEGNATO);
+  const declined = futureAssign.filter((a) => a.status === STATUS.RIFIUTATO);
+  const openTot = next30.reduce((t, ev) => t + coverage(ev).open, 0);
+
+  // presenze delle ultime 8 settimane
+  const weeksPres = Array(8).fill(0), weeksMarked = Array(8).fill(0), weeksOpen = Array(8).fill(0);
+  state.assignments.forEach((a) => {
+    const ev = eventById(a.eventId);
+    if (!ev || !isPast(ev) || !a.presence) return;
+    const w = 7 - Math.floor(-daysFrom(ev.date) / 7);
+    if (w < 0 || w > 7) return;
+    weeksMarked[w]++;
+    if (a.presence === PRESENCE.PRESENTE) weeksPres[w]++;
+  });
+  upcoming.forEach((ev) => { const w = Math.floor(daysFrom(ev.date) / 7); if (w >= 0 && w < 8) weeksOpen[w] += coverage(ev).open; });
+  const pres = weeksPres.reduce((x, y) => x + y, 0), marked = weeksMarked.reduce((x, y) => x + y, 0);
+
+  // prossimo servizio
+  const nx = upcoming[0];
+  let nextHtml = empty('Nessun servizio in programma. Crea un evento dal calendario.');
+  if (nx) {
+    const c = coverage(nx);
+    const roles = neededRoles(nx).map((rid) => {
+      const n = Number(nx.needs[rid]);
+      const slots = slotsOf(nx, rid);
+      const people = slots.map((a) => `<span class="chip ${STATUS_CHIP[a.status]} solo">${esc(userById(a.userId)?.name || '—')}</span>`).join('');
+      const miss = n - activeCount(slots);
+      return `<div class="pc-nx-r"><span class="pc-nx-role">${roleTag(roleById(rid))}</span><span class="pc-people">${people}${miss > 0 ? `<span class="pc-miss">${miss === 1 ? 'manca 1 persona' : `mancano ${miss} persone`}</span>` : ''}</span></div>`;
     }).join('');
-
-    const acts = `<div class="pc-acts">
-        <button type="button" class="chip-f ${state.showPast ? '' : 'on'}" data-act="show-past" data-v="0">Prossimi</button>
-        <button type="button" class="chip-f ${state.showPast ? 'on' : ''}" data-act="show-past" data-v="1">Passati</button>
-        ${admin ? '<button type="button" class="btn white" data-act="new-event">+ Nuovo evento</button>' : ''}
+    nextHtml = `
+      <div class="pc-nx-head">
+        <span class="pc-day big"><b>${esc(fmtDate(nx.date, { day: 'numeric' }))}</b><small>${esc(fmtDate(nx.date, { month: 'short' }).replace('.', ''))}</small></span>
+        <span><b class="pc-nx-t">${esc(nx.title)}</b><small>${esc(when(nx))} · ${inDays(nx.date)}</small>${nx.notes ? `<small class="pc-nx-note">${esc(nx.notes)}</small>` : ''}</span>
+        <span class="pc-nx-cov">${coverBar(c)}</span>
       </div>
-      <div class="pc-legend"><span><i style="background:var(--ok)"></i>Confermato</span><span><i style="background:var(--warn-c)"></i>Da confermare</span><span><i style="background:var(--faint)"></i>Non disponibile</span></div>`;
-    return `
-      ${phead('Calendario', state.showPast ? 'Servizi passati' : 'Turni in programma', state.showPast ? plural(list.length, 'evento', 'eventi') : `${plural(upcoming.length, 'evento', 'eventi')} · ${free ? plural(free, 'posto da coprire', 'posti da coprire') : 'tutti i posti coperti'}`, acts)}
-      ${list.length ? `<div class="pc-events">${cards}</div>` : `<div class="card">${empty(state.showPast ? 'Nessun evento passato.' : 'Nessun evento in calendario.')}</div>`}`;
-  },
+      <div class="pc-nx-roles">${roles || '<small class="muted">Nessun ruolo richiesto.</small>'}</div>
+      <div class="pc-btns" style="justify-content:flex-start;margin-top:12px"><button type="button" class="btn sm primary" data-act="open-day" data-date="${nx.date}">Organizza</button></div>`;
+  }
 
+  // prossimi servizi
+  const list = upcoming.slice(0, 8).map((ev, n) => {
+    const c = coverage(ev);
+    return `<button type="button" class="row pc-up ${n >= 5 ? 'xtra' : ''}" style="--n:${n}" data-act="open-day" data-date="${ev.date}">
+      <span class="pc-day"><b>${esc(fmtDate(ev.date, { day: 'numeric' }))}</b><small>${esc(fmtDate(ev.date, { month: 'short' }).replace('.', ''))}</small></span>
+      <span class="pc-up-t"><b>${esc(ev.title)}</b><small>${esc(fmtDate(ev.date, { weekday: 'long' }))}${ev.time ? ' · ' + esc(ev.time) : ''} · ${inDays(ev.date)}</small></span>
+      <span class="pc-up-c">${coverBar(c)}</span>
+    </button>`;
+  }).join('');
+
+  // avvisi
+  const alerts = [];
+  upcoming.filter((ev) => daysFrom(ev.date) <= 7).forEach((ev) => {
+    const o = coverage(ev).open;
+    if (o) alerts.push(['bad', `${plural(o, 'posto scoperto', 'posti scoperti')} · ${ev.title}`, `${fmtDate(ev.date)} · ${inDays(ev.date)}`, ev.date]);
+  });
+  declined.forEach((a) => { const ev = eventById(a.eventId); alerts.push(['bad', `${userById(a.userId)?.name || 'Qualcuno'} non può esserci`, `${roleById(a.roleId)?.name || ''} · ${ev.title}, ${fmtDate(ev.date)}`, ev.date]); });
+  toConfirm.filter((a) => daysFrom(eventById(a.eventId).date) <= 7).forEach((a) => { const ev = eventById(a.eventId); alerts.push(['warn', `${userById(a.userId)?.name || 'Qualcuno'} non ha ancora confermato`, `${roleById(a.roleId)?.name || ''} · ${ev.title}, ${fmtDate(ev.date)}`, ev.date]); });
+  const unmarked = state.events.filter(isPast).filter((ev) => state.assignments.some((a) => a.eventId === ev.id && a.status !== STATUS.RIFIUTATO && !a.presence));
+  if (unmarked.length) alerts.push(['info', `Presenze da segnare in ${plural(unmarked.length, 'servizio', 'servizi')}`, 'Apri la sezione Presenze', '', 'presenze']);
+  const noRole = state.users.filter((u) => u.active && !(u.roleIds || []).length);
+  if (noRole.length) alerts.push(['info', `${plural(noRole.length, 'persona', 'persone')} senza ruolo`, noRole.map((u) => u.name).join(', '), '', 'persone']);
+  const alertsHtml = alerts.length ? alerts.map(([lvl, t, sub, date, go], i) => `<button type="button" class="alert ${lvl} ${i >= 4 ? 'xtra' : ''}" ${go ? `data-go="${go}"` : `data-act="open-day" data-date="${date}"`}><i></i><span><b>${esc(t)}</b><br><small class="muted">${esc(sub)}</small></span></button>`).join('') : '';
+
+  // copertura per ruolo (prossimi 30 giorni)
+  const byRole = state.roles.map((r) => {
+    let need = 0, filled = 0;
+    next30.forEach((ev) => { const n = Number(ev.needs?.[r.id] || 0); if (!n) return; need += n; filled += Math.min(n, activeCount(slotsOf(ev, r.id))); });
+    return { r, need, filled };
+  }).filter((x) => x.need);
+  const rolesHtml = byRole.map(({ r, need, filled }) => `<div class="pc-rc"><span>${roleTag(r)}</span><span class="pc-rc-bar"><i style="--p:${filled / need};--c:${esc(r.color)}"></i></span><small>${filled}/${need}</small></div>`).join('');
+
+  // persone più presenti (ultimi 90 giorni) e meno coinvolte
+  const since = addDaysISO(today, -90);
+  const counts = state.users.filter((u) => u.active).map((u) => {
+    const list = state.assignments.filter((a) => a.userId === u.id && a.status !== STATUS.RIFIUTATO && (eventById(a.eventId)?.date || '') >= since);
+    return { u, n: list.length };
+  }).sort((a, b) => b.n - a.n || a.u.name.localeCompare(b.u.name));
+  const top = counts.filter((x) => x.n).slice(0, 5);
+  const maxN = Math.max(1, ...top.map((x) => x.n));
+  const quiet = counts.filter((x) => !x.n && (x.u.roleIds || []).length);
+  const peopleHtml = (top.length ? top.map(({ u, n }, i) => `<div class="pc-pp" style="--n:${i}"><span class="pc-av sm">${esc(initials(u.name))}</span><span class="pc-pp-t"><b>${esc(u.name)}</b><span class="pc-pp-bar"><i style="--p:${n / maxN}"></i></span></span><small>${plural(n, 'turno', 'turni')}</small></div>`).join('') : '<p class="muted small">Ancora nessun turno negli ultimi 90 giorni.</p>')
+    + (quiet.length ? `<p class="pc-quiet"><b>Senza turni da 90 giorni:</b> ${quiet.map((x) => esc(x.u.name)).join(', ')}</p>` : '');
+
+  const mine = futureAssign.filter((a) => a.userId === me.id).length;
+  const sub = nx ? `Prossimo servizio: ${nx.title}, ${fmtDate(nx.date, { weekday: 'long', day: 'numeric', month: 'long' }).toLowerCase()}${nx.time ? ' alle ' + nx.time : ''}` : 'Nessun servizio in programma';
+  const acts = `<div class="pc-acts"><button type="button" class="btn white" data-act="new-event">+ Nuovo evento</button><button type="button" class="chip-f" data-go="calendario">Apri il calendario</button>${mine ? `<button type="button" class="chip-f" data-act="my-shifts">I miei turni · ${mine}</button>` : ''}</div>`;
+
+  return `
+    ${phead(`${fmtDate(today)} · panoramica`, `${greeting()}, ${firstName(me.name)}!`, sub, acts)}
+    <div class="kps">
+      <div class="kp ${cov30.need && cov30.filled < cov30.need ? 'warn' : 'good'} rv"><small>Copertura 30 giorni</small><b>${cov30.need ? Math.round((cov30.filled / cov30.need) * 100) + '%' : '—'}</b><span class="kp-s">${cov30.filled} su ${cov30.need} posti coperti</span>${segs(cov30.filled, cov30.need, 'posti coperti')}</div>
+      <div class="kp ${openTot ? 'bad' : 'good'} rv"><small>Posti scoperti</small><b data-count="${openTot}">${openTot}</b><span class="kp-s">nei prossimi 30 giorni</span>${bars(weeksOpen, (i) => (i === 0 ? 'questa settimana' : `tra ${i} sett.`), ['posto', 'posti'])}</div>
+      <div class="kp ${toConfirm.length ? 'warn' : 'good'} rv"><small>Da confermare</small><b data-count="${toConfirm.length}">${toConfirm.length}</b><span class="kp-s">${declined.length ? plural(declined.length, 'rinuncia', 'rinunce') + ' da sostituire' : 'risposte in attesa'}</span>${segs(futureAssign.length - toConfirm.length - declined.length, futureAssign.length, 'confermati')}</div>
+      <div class="kp good rv"><small>Presenza 8 settimane</small><b>${marked ? Math.round((pres / marked) * 100) + '%' : '—'}</b><span class="kp-s">${pres} presenti su ${marked} segnati</span>${bars(weeksPres, (i) => (i === 7 ? 'questa settimana' : `${7 - i} sett. fa`), ['presenza', 'presenze'])}</div>
+    </div>
+    <div class="pc-dash">
+      <div class="card rv pc-nx"><div class="card-h"><h3>Prossimo servizio</h3>${nx ? `<span class="chip ${coverage(nx).open ? 'bad' : 'ok'}">${coverage(nx).open ? plural(coverage(nx).open, 'posto scoperto', 'posti scoperti') : 'completo'}</span>` : ''}</div>${nextHtml}</div>
+      <div class="card rv"><div class="card-h"><h3>Avvisi</h3>${alerts.length ? `<span class="chip ${alerts.some((x) => x[0] === 'bad') ? 'bad' : 'warn'}">${alerts.length}</span>` : '<span class="chip ok">tutto a posto</span>'}</div>
+        ${alertsHtml ? `<div class="alerts pc-alerts">${alertsHtml}</div>${alerts.length > 4 ? `<button type="button" class="cmore" data-cmore><span>Mostra tutti (${alerts.length})</span><span>Mostra meno</span></button>` : ''}` : empty('Nessun avviso: i prossimi servizi sono organizzati.')}</div>
+      <div class="card rv"><div class="card-h"><h3>Prossimi servizi</h3><span class="muted small">tocca per organizzare</span></div>
+        ${list ? `<div class="rows">${list}</div>${upcoming.length > 5 ? `<button type="button" class="cmore" data-cmore><span>Mostra tutti (${Math.min(8, upcoming.length)})</span><span>Mostra meno</span></button>` : ''}` : empty('Nessun servizio in programma.')}</div>
+      <div class="card rv"><div class="card-h"><h3>Copertura per ruolo</h3><span class="muted small">prossimi 30 giorni</span></div>${rolesHtml || empty('Nessun ruolo richiesto nei prossimi 30 giorni.')}</div>
+      <div class="card rv"><div class="card-h"><h3>Chi serve di più</h3><span class="muted small">ultimi 90 giorni</span></div>${peopleHtml}</div>
+    </div>`;
+}
+
+/* ---------- Calendario del mese ---------- */
+
+const WEEKDAYS = ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'];
+
+function calendarView() {
+  const admin = state.me.isAdmin;
+  const today = todayISO();
+  if (!state.calDay) state.calDay = today;
+  if (!state.calMonth) state.calMonth = state.calDay.slice(0, 7);
+  const [y, m] = state.calMonth.split('-').map(Number);
+  const first = new Date(y, m - 1, 1);
+  const startOffset = (first.getDay() + 6) % 7; // lunedì = 0
+  const daysInMonth = new Date(y, m, 0).getDate();
+  const cells = Math.ceil((startOffset + daysInMonth) / 7) * 7;
+  const byDate = {};
+  state.events.forEach((ev) => { (byDate[ev.date] = byDate[ev.date] || []).push(ev); });
+  const mine = new Set(state.assignments.filter((a) => a.userId === state.me.id && a.status !== STATUS.RIFIUTATO).map((a) => a.eventId));
+
+  let grid = '';
+  for (let i = 0; i < cells; i++) {
+    const d = new Date(y, m - 1, 1 - startOffset + i);
+    const iso = toISODate(d);
+    const out = d.getMonth() !== m - 1;
+    const evs = sortEvents(byDate[iso] || []);
+    const dots = evs.slice(0, 3).map((ev) => {
+      const c = coverage(ev);
+      const cls = ev.date < today ? 'past' : c.open ? 'bad' : c.confirmed < c.need ? 'warn' : 'ok';
+      return `<i class="${cls}"></i>`;
+    }).join('');
+    const label = evs.length ? `<span class="pc-cal-ev">${esc(evs[0].title)}${evs.length > 1 ? ` +${evs.length - 1}` : ''}</span>` : '';
+    grid += `<button type="button" class="pc-cal-d ${out ? 'out' : ''} ${iso === today ? 'today' : ''} ${iso === state.calDay ? 'sel' : ''} ${evs.length ? 'has' : ''} ${evs.some((e) => mine.has(e.id)) ? 'mine' : ''}" data-act="pick-day" data-date="${iso}" aria-label="${esc(fmtDate(iso))}${evs.length ? ', ' + plural(evs.length, 'evento', 'eventi') : ''}">
+      <b>${d.getDate()}</b>${dots ? `<span class="pc-cal-dots">${dots}</span>` : ''}${label}</button>`;
+  }
+  const monthName = first.toLocaleDateString('it-IT', { month: 'long', year: 'numeric' });
+  const monthEvents = sortEvents(state.events.filter((e) => e.date.startsWith(state.calMonth)));
+  const monthOpen = monthEvents.filter((e) => !isPast(e)).reduce((t, ev) => t + coverage(ev).open, 0);
+
+  const dayEvents = sortEvents(byDate[state.calDay] || []);
+  const dayTitle = fmtDate(state.calDay, { weekday: 'long', day: 'numeric', month: 'long' });
+  const dayHtml = dayEvents.length ? dayEvents.map((ev, n) => eventCard(ev, n)).join('')
+    : `<div class="card pc-day-empty">${empty(`Nessun evento ${state.calDay === today ? 'oggi' : 'in questo giorno'}.`)}</div>`;
+
+  const others = monthEvents.filter((e) => e.date !== state.calDay).map((ev, n) => {
+    const c = coverage(ev);
+    return `<button type="button" class="row pc-up" style="--n:${n}" data-act="pick-day" data-date="${ev.date}">
+      <span class="pc-day"><b>${esc(fmtDate(ev.date, { day: 'numeric' }))}</b><small>${esc(fmtDate(ev.date, { weekday: 'short' }).replace('.', ''))}</small></span>
+      <span class="pc-up-t"><b>${esc(ev.title)}</b><small>${ev.time ? 'ore ' + esc(ev.time) : ''}</small></span>
+      <span class="pc-up-c">${coverBar(c)}</span></button>`;
+  }).join('');
+
+  const legend = '<div class="pc-legend"><span><i style="background:var(--ok)"></i>Completo</span><span><i style="background:var(--warn-c)"></i>Da confermare</span><span><i style="background:var(--danger-c)"></i>Posti scoperti</span></div>';
+  return `
+    ${phead('Calendario', monthName.charAt(0).toUpperCase() + monthName.slice(1), `${plural(monthEvents.length, 'evento', 'eventi')} nel mese${monthOpen ? ' · ' + plural(monthOpen, 'posto da coprire', 'posti da coprire') : ''}`, legend)}
+    <div class="pc-calwrap">
+      <div class="card pc-cal rv">
+        <div class="pc-cal-h">
+          <button type="button" class="tool pc-cal-nav" data-act="cal-month" data-step="-1" aria-label="Mese precedente"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button>
+          <b>${esc(monthName.charAt(0).toUpperCase() + monthName.slice(1))}</b>
+          <button type="button" class="tool pc-cal-nav" data-act="cal-month" data-step="1" aria-label="Mese successivo"><svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></button>
+          <button type="button" class="btn sm" data-act="pick-day" data-date="${today}">Oggi</button>
+        </div>
+        <div class="pc-cal-w">${WEEKDAYS.map((w) => `<span>${w}</span>`).join('')}</div>
+        <div class="pc-cal-g">${grid}</div>
+      </div>
+      <div class="pc-dayside">
+        <div class="card pc-day-h rv">
+          <div><small class="muted">${state.calDay === today ? 'Oggi' : inDays(state.calDay).replace(/^./, (c) => c.toUpperCase())}</small><h2>${esc(dayTitle.charAt(0).toUpperCase() + dayTitle.slice(1))}</h2></div>
+          ${admin ? `<button type="button" class="btn primary" data-act="new-event" data-date="${state.calDay}">+ Evento in questo giorno</button>` : ''}
+        </div>
+        <div class="pc-events one">${dayHtml}</div>
+        ${others ? `<div class="card rv"><div class="card-h"><h3>Altri eventi del mese</h3><span class="muted small">tocca per aprire il giorno</span></div><div class="rows">${others}</div></div>` : ''}
+      </div>
+    </div>`;
+}
+
+function eventCard(ev, n = 0) {
+  const admin = state.me.isAdmin;
+  const past = isPast(ev);
+  const slotsHtml = neededRoles(ev).map((rid) => {
+    const need = Number(ev.needs[rid]);
+    const slots = slotsOf(ev, rid);
+    const count = activeCount(slots);
+    const chips = slots.map((a) => {
+      const u = userById(a.userId);
+      const canRemove = admin || (a.userId === state.me.id && !past);
+      const mark = a.presence ? ` <em>${a.presence === PRESENCE.PRESENTE ? '✓' : '✗'}</em>` : '';
+      return `<span class="chip ${STATUS_CHIP[a.status]} ${canRemove ? '' : 'solo'}" title="${STATUS_TXT[a.status]}">${esc(u ? u.name : 'Utente rimosso')}${mark}${canRemove ? `<button type="button" class="pc-x" aria-label="Togli dal turno" data-act="unassign" data-id="${a.id}">×</button>` : ''}</span>`;
+    }).join('');
+    let add = '';
+    if (count < need) {
+      if (admin) {
+        const taken = new Set(slots.map((a) => a.userId));
+        const options = state.users.filter((u) => u.active && (u.roleIds || []).includes(rid) && !taken.has(u.id))
+          .sort((a, b) => a.name.localeCompare(b.name)).map((u) => `<option value="${u.id}">${esc(u.name)}</option>`).join('');
+        add = options ? `<select class="pc-pick" data-act="assign" data-event="${ev.id}" data-role="${rid}" aria-label="Assegna una persona"><option value="">+ Assegna</option>${options}</select>` : '<small class="muted">Nessuno con questo ruolo</small>';
+      } else if (!past && (state.me.roleIds || []).includes(rid) && !slots.some((a) => a.userId === state.me.id)) {
+        add = `<button type="button" class="btn sm primary" data-act="volunteer" data-event="${ev.id}" data-role="${rid}">Mi offro</button>`;
+      }
+    }
+    return `<li><div class="pc-slot-h">${roleTag(roleById(rid))}<span class="pc-count ${count >= need ? 'full' : ''}">${count}/${need}</span></div><div class="pc-people">${chips}${add}</div></li>`;
+  }).join('');
+  const freeN = openSlots(ev);
+  return `
+    <article class="card pc-ev rv ${past ? 'past' : ''}" style="--n:${n}">
+      <div class="card-h">
+        <div><h3>${esc(ev.title)}</h3><div class="pc-ev-when">${esc(when(ev))}</div></div>
+        ${admin ? `<span class="pc-btns"><button type="button" class="btn sm" data-act="edit-event" data-id="${ev.id}">Modifica</button></span>` : (freeN && !past ? `<span class="chip warn">${plural(freeN, 'posto libero', 'posti liberi')}</span>` : '')}
+      </div>
+      ${ev.notes ? `<p class="pc-note">${esc(ev.notes)}</p>` : ''}
+      <ul class="pc-slots">${slotsHtml || '<li class="muted">Nessun ruolo richiesto.</li>'}</ul>
+    </article>`;
+}
+
+const VIEWS2 = {
   presenze() {
     const past = sortEvents(state.events.filter(isPast), true);
     const pastIds = new Set(past.map((e) => e.id));
@@ -516,6 +738,8 @@ const VIEWS = {
   },
 };
 
+Object.assign(VIEWS, VIEWS2);
+
 /* ---------- Finestre ---------- */
 
 function formDialog(title, body, onSubmit, { submit = 'Salva', extra = '' } = {}) {
@@ -544,13 +768,13 @@ function formDialog(title, body, onSubmit, { submit = 'Salva', extra = '' } = {}
   return d;
 }
 
-function eventDialog(ev = null) {
+function eventDialog(ev = null, date = '') {
   const needs = ev?.needs || {};
   const rows = state.roles.map((r) => `<div class="pc-need">${roleTag(r)}<span class="pc-step"><button type="button" data-step="-1" aria-label="Meno">−</button><input type="number" min="0" max="20" name="need-${r.id}" value="${Number(needs[r.id] || 0)}" aria-label="Persone per ${esc(r.name)}"><button type="button" data-step="1" aria-label="Più">+</button></span></div>`).join('');
   const d = formDialog(ev ? 'Modifica evento' : 'Nuovo evento', `
     <label class="fld"><small>Titolo</small><input name="title" required value="${esc(ev?.title || 'Culto domenicale')}"></label>
     <div class="pc-two">
-      <label class="fld"><small>Data</small><input type="date" name="date" required value="${esc(ev?.date || todayISO())}"></label>
+      <label class="fld"><small>Data</small><input type="date" name="date" required value="${esc(ev?.date || date || state.calDay || todayISO())}"></label>
       <label class="fld"><small>Ora</small><input type="time" name="time" value="${esc(ev?.time || '10:30')}"></label>
     </div>
     <label class="fld"><small>Note (facoltative)</small><input name="notes" value="${esc(ev?.notes || '')}" placeholder="Es. Santa Cena, battesimi…"></label>
@@ -705,8 +929,27 @@ const ACTIONS = {
     const a = state.assignments.find((x) => x.id === el.dataset.id);
     saveAssignmentOpt({ id: a.id, presence: a.presence === el.dataset.value ? '' : el.dataset.value });
   },
-  'show-past': (el) => { state.showPast = el.dataset.v === '1'; render(true); },
-  'new-event': () => eventDialog(),
+  'new-event': (el) => eventDialog(null, el.dataset.date),
+  'pick-day': (el) => {
+    state.calDay = el.dataset.date;
+    state.calMonth = el.dataset.date.slice(0, 7);
+    render(true);
+    if (matchMedia('(max-width: 999px)').matches) requestAnimationFrame(() => document.querySelector('.pc-dayside')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  },
+  'cal-month': (el) => {
+    const [y, m] = state.calMonth.split('-').map(Number);
+    const d = new Date(y, m - 1 + Number(el.dataset.step), 1);
+    state.calMonth = toISODate(d).slice(0, 7);
+    const t = todayISO();
+    state.calDay = t.startsWith(state.calMonth) ? t : state.calMonth + '-01';
+    render(true);
+  },
+  'open-day': (el) => {
+    state.calDay = el.dataset.date;
+    state.calMonth = el.dataset.date.slice(0, 7);
+    go('calendario');
+  },
+  'my-shifts': () => go('miei'),
   'edit-event': (el) => eventDialog(eventById(el.dataset.id)),
   'new-user': () => userDialog(),
   'edit-user': (el) => userDialog(userById(el.dataset.id)),
