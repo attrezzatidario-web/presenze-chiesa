@@ -2,8 +2,8 @@
    - pagina: prima la rete (versione sempre aggiornata), se manca la linea l'ultima salvata
    - file con ?v=…: dalla memoria; gli altri file: memoria + aggiornamento in sottofondo
    - Google Apps Script (altro dominio): mai in memoria */
-const CACHE = 'presenze-chiesa-v2';
-const CORE = ['./', 'index.html', 'manifest.webmanifest', 'icone/icona-192.png', 'icone/icona-512.png', 'assets/logo.svg'];
+const CACHE = 'presenze-chiesa-v3';
+const CORE = ['./', 'index.html', 'manifest.webmanifest', 'icone/icona-192.png', 'icone/icona-512.png', 'assets/logo.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(K => Promise.all(K.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 const tooOld = async () => { const c = await caches.open(CACHE), K = await c.keys(); if (K.length > 160) await Promise.all(K.slice(0, K.length - 160).map(k => c.delete(k))); };

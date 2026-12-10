@@ -132,7 +132,7 @@ function renderLogin() {
   main.innerHTML = `
     <div class="pc-login">
       <form class="card pc-login-card" id="login-form">
-        <img src="assets/logo.svg" alt="Logo della chiesa" class="pc-login-logo">
+        <img src="assets/logo.png" alt="Logo della chiesa" class="pc-login-logo">
         <h1>${esc(CONFIG.appName)}</h1>
         <p class="muted">Accedi per vedere i tuoi turni</p>
         <label class="fld"><small>Nome utente</small><input name="username" autocomplete="username" required autocapitalize="none" spellcheck="false"></label>

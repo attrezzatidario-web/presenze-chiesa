@@ -63,7 +63,7 @@ js/data/                livello dati sostituibile
   sheets.js             Google Sheets tramite Apps Script
   rules.js              regole su chi può modificare i turni
 apps-script/Code.gs     backend da incollare in Google Apps Script
-assets/                 logo (provvisorio)
+assets/                 simbolo del logo della chiesa (senza scritta)
 icone/                  icone dell'app installabile
 ```
 
@@ -72,8 +72,7 @@ con gli stessi metodi di `local.js` e sceglierlo in `js/data/index.js`.
 
 ## Da completare
 
-- Logo della chiesa: sostituire `assets/logo.svg` e `assets/logo.png`, poi rifare le icone con
-  `python3 icone.py assets/logo.png 2e261f 15110f` (script del kit grafico) e impostare `--brand` in `css/app.css`.
+- Collegare Google Sheets (vedi sopra).
 
 ## Grafica
 

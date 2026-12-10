@@ -4,7 +4,7 @@
    ===================================================================== */
 
 :root {
-  --brand: #e9c46a;   /* colore del marchio: PROVVISORIO, da prendere dal logo della chiesa */
+  --brand: #f4ece2;   /* colore del marchio: il logo Emanuel è bianco */
 }
 
 /* ---------- Splash con il logo ---------- */
@@ -13,7 +13,7 @@
     linear-gradient(180deg, var(--head-1), var(--head-2) 55%, #16110e); }
 .pc-splash.out { opacity: 0; pointer-events: none; }
 .pc-splash-in { display: grid; justify-items: center; gap: 10px; color: #fff; text-align: center; }
-.pc-splash img { width: min(38vw, 168px); height: auto; animation: pcSwim 1.15s cubic-bezier(.22, 1.2, .36, 1) .1s backwards; }
+.pc-splash img { width: min(44vw, 190px); height: auto; animation: pcSwim 1.15s cubic-bezier(.22, 1.2, .36, 1) .1s backwards; }
 .pc-splash b { margin-top: 10px; font-size: clamp(30px, 6vw, 44px); font-weight: 600; letter-spacing: -.04em; animation: pcReveal .95s cubic-bezier(.65, 0, .25, 1) .55s backwards; }
 .pc-splash small { font-size: 14px; color: rgba(255, 255, 255, .7); animation: rise .7s var(--ease) .9s backwards; }
 
@@ -22,8 +22,8 @@
 .pc-logo::before { content: ''; position: absolute; z-index: -1; left: -14px; right: -10px; top: 2px; bottom: 2px; border-radius: 999px;
   background: radial-gradient(60% 90% at 40% 50%, color-mix(in srgb, var(--brand) 12%, transparent), transparent 70%); animation: fadeIn 1.6s ease .9s backwards; }
 .pc-logo-sym { position: relative; display: block; line-height: 0; animation: pcSwim 1.15s cubic-bezier(.22, 1.2, .36, 1) .15s backwards; }
-.pc-logo-sym img { width: 38px; height: 38px; }
-.pc-glint { position: absolute; inset: 0; pointer-events: none; overflow: hidden; -webkit-mask: url(../assets/logo.svg) center / 100% 100% no-repeat; mask: url(../assets/logo.svg) center / 100% 100% no-repeat; }
+.pc-logo-sym img { width: 42px; height: 42px; }
+.pc-glint { position: absolute; inset: 0; pointer-events: none; overflow: hidden; -webkit-mask: url(../assets/logo.png) center / 100% 100% no-repeat; mask: url(../assets/logo.png) center / 100% 100% no-repeat; }
 .pc-glint::before { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 60%; background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .8), transparent);
   transform: translate3d(-130%, 0, 0) skewX(-12deg); animation: pcSheen 9s cubic-bezier(.45, 0, .2, 1) 2s infinite; }
 .pc-logo-word { font-weight: 800; font-size: 22px; letter-spacing: -.03em; animation: pcReveal .95s cubic-bezier(.65, 0, .25, 1) .55s backwards; }
@@ -43,7 +43,7 @@
 /* ---------- Accesso ---------- */
 .pc-login { display: grid; place-items: center; min-height: calc(100svh - 40px); padding: 20px 0; }
 .pc-login-card { width: min(400px, 100%); display: grid; gap: 14px; padding: 28px 26px; margin: 0; animation: cardIn .7s var(--ease) .2s backwards; }
-.pc-login-logo { width: 84px; height: 84px; margin: -4px auto 0; padding: 14px; border-radius: 24px; background: linear-gradient(180deg, var(--head-2), var(--head-1)); box-shadow: 0 16px 30px -16px rgba(20, 12, 6, .8); animation: popIn .7s var(--spring) .35s backwards; }
+.pc-login-logo { width: 88px; height: 88px; margin: -4px auto 0; padding: 8px; border-radius: 24px; background: linear-gradient(180deg, var(--head-2), var(--head-1)); box-shadow: 0 16px 30px -16px rgba(20, 12, 6, .8); animation: popIn .7s var(--spring) .35s backwards; }
 .pc-login-card h1 { margin: 0; text-align: center; font-size: 26px; font-weight: 600; letter-spacing: -.03em; }
 .pc-login-card > p.muted { margin: -6px 0 0; text-align: center; }
 .pc-login-card .btn.primary { height: 48px; font-size: 15px; }

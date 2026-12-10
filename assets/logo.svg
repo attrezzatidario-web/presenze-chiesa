@@ -1,6 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
-  <!-- Logo PROVVISORIO: sostituire con il logo della chiesa (assets/logo.png + assets/logo.svg) -->
-  <circle cx="100" cy="100" r="88" fill="none" stroke="#e9c46a" stroke-width="9"/>
-  <rect x="90" y="37" width="20" height="127" rx="4" fill="#e9c46a"/>
-  <rect x="59" y="68" width="82" height="19" rx="4" fill="#e9c46a"/>
-</svg>
