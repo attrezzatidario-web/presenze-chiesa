@@ -53,7 +53,8 @@ Non condividere il foglio con chi non deve vedere i dati.
 index.html              pagina unica dell'app
 manifest.webmanifest    dati per l'installazione (nome, icone, colori)
 sw.js                   service worker (cache e offline)
-css/app.css             grafica: colori e caratteri nelle variabili in cima
+kit/                    kit grafico (kit.css, kit.js, font Inter): non modificare
+css/app.css             aggiunte all'aspetto, classi con prefisso pc-
 js/app.js               interfaccia
 js/config.js            scelta del database e impostazioni
 js/data/                livello dati sostituibile
@@ -62,7 +63,8 @@ js/data/                livello dati sostituibile
   sheets.js             Google Sheets tramite Apps Script
   rules.js              regole su chi può modificare i turni
 apps-script/Code.gs     backend da incollare in Google Apps Script
-assets/                 logo e icone (provvisori)
+assets/                 logo (provvisorio)
+icone/                  icone dell'app installabile
 ```
 
 Per cambiare database in futuro basta scrivere un nuovo adattatore in `js/data/`
@@ -70,5 +72,11 @@ con gli stessi metodi di `local.js` e sceglierlo in `js/data/index.js`.
 
 ## Da completare
 
-- Logo della chiesa: sostituire `assets/logo.svg` e le icone in `assets/icons/`.
-- Grafica definitiva dalla cartella di design: variabili in `css/app.css`.
+- Logo della chiesa: sostituire `assets/logo.svg` e `assets/logo.png`, poi rifare le icone con
+  `python3 icone.py assets/logo.png 2e261f 15110f` (script del kit grafico) e impostare `--brand` in `css/app.css`.
+
+## Grafica
+
+L'aspetto segue il kit grafico «gestionale» (stesso stile del progetto Fischer): testata scura calda,
+schede chiare, accento verde acqua, font Inter, animazioni solo con transform e opacity.
+A ogni rilascio aumentare il numero `?v=` in `index.html` e `CACHE` in `sw.js`.

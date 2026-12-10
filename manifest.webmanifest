@@ -3,14 +3,22 @@
   "short_name": "Presenze",
   "description": "Turni e presenze dei servizi in chiesa",
   "lang": "it",
-  "start_url": "./",
+  "id": "./",
+  "start_url": "./?app=1",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#1f2a44",
-  "theme_color": "#1f2a44",
+  "orientation": "any",
+  "background_color": "#1d1714",
+  "theme_color": "#1d1714",
+  "categories": ["productivity"],
   "icons": [
-    { "src": "assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "assets/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "icone/icona-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icone/icona-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icone/icona-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "icone/icona-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "I miei turni", "url": "./#/turni", "icons": [{ "src": "icone/icona-192.png", "sizes": "192x192" }] },
+    { "name": "Calendario", "url": "./#/calendario", "icons": [{ "src": "icone/icona-192.png", "sizes": "192x192" }] }
   ]
 }

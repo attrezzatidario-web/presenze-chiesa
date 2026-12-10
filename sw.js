@@ -1,36 +1,27 @@
-// Service worker: tiene in cache i file dell'app per aprirla veloce e anche offline.
-// Cambiare VERSION a ogni rilascio per far scaricare i file nuovi.
-const VERSION = 'v1';
-const CACHE = 'presenze-' + VERSION;
-const FILES = [
-  './', 'index.html', 'manifest.webmanifest', 'css/app.css',
-  'js/app.js', 'js/config.js', 'js/util.js',
-  'js/data/index.js', 'js/data/local.js', 'js/data/sheets.js', 'js/data/rules.js',
-  'assets/logo.svg', 'assets/icons/icon-192.png', 'assets/icons/icon-512.png',
-];
-
-self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
-});
-
-self.addEventListener('activate', (e) => {
-  e.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim()),
-  );
-});
-
-self.addEventListener('fetch', (e) => {
-  const url = new URL(e.request.url);
-  // Solo i file dell'app: le chiamate al foglio Google passano sempre dalla rete.
-  if (e.request.method !== 'GET' || url.origin !== location.origin) return;
-  e.respondWith(
-    fetch(e.request)
-      .then((res) => {
-        const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put(e.request, copy));
-        return res;
-      })
-      .catch(() => caches.match(e.request).then((r) => r || caches.match('index.html'))),
-  );
+/* Service worker (modello del kit grafico): rende l'app installabile, la apre subito e anche senza linea.
+   - pagina: prima la rete (versione sempre aggiornata), se manca la linea l'ultima salvata
+   - file con ?v=…: dalla memoria; gli altri file: memoria + aggiornamento in sottofondo
+   - Google Apps Script (altro dominio): mai in memoria */
+const CACHE = 'presenze-chiesa-v2';
+const CORE = ['./', 'index.html', 'manifest.webmanifest', 'icone/icona-192.png', 'icone/icona-512.png', 'assets/logo.svg'];
+self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting())); });
+self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(K => Promise.all(K.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
+const tooOld = async () => { const c = await caches.open(CACHE), K = await c.keys(); if (K.length > 160) await Promise.all(K.slice(0, K.length - 160).map(k => c.delete(k))); };
+self.addEventListener('fetch', e => {
+  const r = e.request, u = new URL(r.url);
+  if (r.method !== 'GET' || u.origin !== location.origin) return;
+  if (r.mode === 'navigate' || u.pathname.endsWith('/index.html') || u.pathname.endsWith('/')) {
+    e.respondWith((async () => {
+      try { const n = await fetch(r, { cache: 'no-store' }); if (n.ok && r.mode === 'navigate') { const c = await caches.open(CACHE); c.put('index.html', n.clone()); } return n; }
+      catch { return (await caches.match('index.html')) || (await caches.match('./')) || Response.error(); }
+    })());
+    return;
+  }
+  const versioned = /[?&]v=\d+/.test(u.search);
+  e.respondWith((async () => {
+    const c = await caches.open(CACHE), hit = await c.match(r);
+    const net = fetch(r).then(n => { if (n.ok) { c.put(r, n.clone()); tooOld(); } return n; });
+    if (hit) { if (!versioned) e.waitUntil(net.catch(() => { })); return hit; }
+    try { return await net; } catch { return Response.error(); }
+  })());
 });

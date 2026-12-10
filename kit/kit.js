@@ -1,0 +1,136 @@
+/* =====================================================================
+   KIT GRAFICO «gestionale» — movimento e comportamenti (senza librerie)
+   Includere dopo kit.css:  <script src="kit.js"></script>  →  window.KIT
+   Tutto quello che si anima usa solo transform/opacity e si ferma quando non si vede.
+   ===================================================================== */
+(() => {
+  'use strict';
+  const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const num = (n, d = 0) => (+n || 0).toLocaleString('it-IT', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const eur = n => (+n || 0).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
+
+  // ---------- titoli con le parole che salgono una dopo l'altra ----------
+  const words = t => String(t).split(/(\s+)/).map((w, i) => /^\s+$/.test(w) ? w : `<span class="word" style="--i:${i >> 1}">${esc(w)}</span>`).join('');
+
+  // ---------- numeri che contano fino al valore (curva «expo») ----------
+  const tween = (ms, fn, done) => { if (reduce) { fn(1); done && done(); return; } const t0 = performance.now(); const f = now => { const t = Math.min(1, (now - t0) / ms), e = t === 1 ? 1 : 1 - Math.pow(2, -10 * t); fn(e); t < 1 ? requestAnimationFrame(f) : done && done(); }; requestAnimationFrame(f); };
+  function count(root = document) {
+    $$('[data-count]', root).forEach(el => { const to = +el.dataset.count || 0, d = +el.dataset.dec || 0; tween(1300, e => { el.textContent = num(to * e, d); }); });
+    $$('[data-eur]', root).forEach(el => { const to = +el.dataset.eur || 0; el.innerHTML = '<span class="int"></span><span class="cents" style="opacity:.55"></span> €'; const a = el.firstChild, c = a.nextSibling;
+      tween(1500, e => { const t = num(to * e, 2), i = t.lastIndexOf(','); a.textContent = t.slice(0, i); c.textContent = t.slice(i); }); });
+  }
+
+  // ---------- sezioni che compaiono scorrendo (.rv → .go), con sicurezza ----------
+  function reveal(root = document, onShow) {
+    const page = root === document ? document.body : root; page.classList.add('io');
+    const show = x => { if (x.classList.contains('go')) return; x.classList.add('go'); count(x); onShow && onShow(x); };
+    const items = $$('.rv', root);
+    if (!('IntersectionObserver' in window) || reduce) { items.forEach(show); return; }
+    const io = new IntersectionObserver(es => es.filter(e => e.isIntersecting).forEach((e, k) => { io.unobserve(e.target); setTimeout(() => show(e.target), Math.min(k, 8) * 75); }), { rootMargin: '0px 0px -8% 0px', threshold: .08 });
+    items.forEach(x => io.observe(x));
+    // ciò che è già sullo schermo compare comunque (scheda in sottofondo, scorrimenti bruschi)
+    const sweep = () => { const H = innerHeight; $$('.rv:not(.go)', root).forEach(x => { const r = x.getBoundingClientRect(); if (r.top < H && r.bottom > 0) { io.unobserve(x); show(x); } }); };
+    setTimeout(sweep, 2500); document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(sweep, 400); });
+    let t = 0; addEventListener('scroll', () => { clearTimeout(t); t = setTimeout(sweep, 700); }, { passive: true });
+  }
+
+  // ---------- menu: la bolla scorre sotto la voce attiva ----------
+  function navSync(nav = $('.nav')) {
+    if (!nav) return; let b = $('.nav-bubble', nav); if (!b) { b = document.createElement('span'); b.className = 'nav-bubble'; nav.prepend(b); }
+    const on = $('.nav-tab.on', nav); if (!on) { b.classList.remove('in'); return; }
+    b.style.width = on.offsetWidth + 'px'; b.style.height = on.offsetHeight + 'px'; b.style.transform = `translate(${on.offsetLeft}px, ${on.offsetTop}px)`; requestAnimationFrame(() => b.classList.add('in'));
+  }
+  addEventListener('resize', () => navSync());
+
+  // ---------- cambio pagina: dissolvenza + scorrimento con direzione (niente View Transitions) ----------
+  const scr = {}; let curKey = '';
+  function page(main, key, html, back = false) {
+    if (curKey) scr[curKey] = scrollY;
+    main.innerHTML = html; main.classList.remove('pg-in', 'pg-back'); void main.offsetWidth;
+    if (!reduce && curKey && curKey !== key) { main.classList.add('pg-in'); if (back) main.classList.add('pg-back'); clearTimeout(main.__pg); main.__pg = setTimeout(() => main.classList.remove('pg-in', 'pg-back'), 600); }
+    if (curKey !== key) scrollTo(0, back ? (scr[key] || 0) : 0);   // tornando indietro si ritrova il punto dell'elenco
+    curKey = key; labels(main); navSync();
+  }
+
+  // ---------- luce che segue il puntatore sulle schede .kp / .tile ----------
+  function spotlight(root = document) {
+    if (!matchMedia('(hover: hover)').matches) return; let raf = 0, last = null;
+    root.addEventListener('pointermove', e => { const c = e.target.closest && e.target.closest('.kp, .tile'); if (!c) return; last = [c, e.clientX, e.clientY];
+      if (!raf) raf = requestAnimationFrame(() => { raf = 0; const [el, x, y] = last, r = el.getBoundingClientRect(); el.style.setProperty('--mx', (x - r.left).toFixed(0) + 'px'); el.style.setProperty('--my', (y - r.top).toFixed(0) + 'px'); }); }, { passive: true });
+  }
+
+  // ---------- mini-grafici delle schede numeriche ----------
+  const bars = (vals, labelsFn = i => '', unit = ['', '']) => { const m = Math.max(1, ...vals), t = vals.reduce((a, b) => a + b, 0);
+    return `<span class="kp-viz kbars">${vals.map((v, i) => `<i class="${i === vals.length - 1 ? 'now' : ''}${v ? '' : ' zero'}" style="--f:${v ? Math.max(.14, v / m).toFixed(2) : 0};--i:${i}" data-t="${esc(labelsFn(i))} · ${v} ${v === 1 ? unit[0] : unit[1]}"></i>`).join('')}<em>${t ? num(t) + ' in ' + vals.length + ' sett.' : 'nessuno'}</em></span>`; };
+  const segs = (n, tot, unit = '') => { const T = Math.max(tot, n), S = Math.min(T, 14) || 1, f = T ? Math.round(n / T * S) : 0;
+    return `<span class="kp-viz segs" style="--n:${S}">${Array.from({ length: S }, (_, i) => `<i class="${i < f ? 'on' : ''}" style="--i:${i}"></i>`).join('')}<em>${T ? `${num(n)} su ${num(T)} ${unit}` : 'nessun dato'}</em></span>`; };
+  function barCaptions(root = document) { $$('.kp-viz.kbars', root).forEach(v => { const em = $('em', v), def = em.textContent;
+    v.addEventListener('pointerover', e => { const i = e.target.closest('i[data-t]'); if (!i) return; $$('i.hot', v).forEach(x => x.classList.remove('hot')); i.classList.add('hot'); em.textContent = i.dataset.t; });
+    v.addEventListener('pointerleave', () => { $$('i.hot', v).forEach(x => x.classList.remove('hot')); em.textContent = def; }); }); }
+
+  // ---------- tabelle: etichette per la vista a schede del telefono ----------
+  function labels(root = document) { $$('table.tbl', root).forEach(t => { const H = $$('thead th', t).map(th => th.textContent.trim()); $$('tbody tr', t).forEach((tr, n) => { tr.style.setProperty('--n', Math.min(n, 20)); [...tr.children].forEach((td, i) => { if (!td.dataset.label && H[i]) td.dataset.label = H[i]; }); }); }); }
+
+  // ---------- «Mostra tutti» nelle schede (niente scorrimento interno) ----------
+  document.addEventListener('click', e => { const b = e.target.closest('[data-cmore]'); if (b) { e.stopPropagation(); b.closest('.card').classList.toggle('all'); } });
+
+  // ---------- notifiche e attesa ----------
+  function toast(m, err) { $$('.toast').forEach(t => t.remove()); const t = document.createElement('div'); t.className = 'toast' + (err ? ' err' : ''); t.textContent = m; document.body.appendChild(t);
+    setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 320); }, Math.min(7000, 2600 + m.length * 35)); }
+  function busy(m) { let b = $('.busy'); if (!m) { b && b.remove(); return; } if (!b) { b = document.createElement('div'); b.className = 'busy'; b.innerHTML = '<div><i class="ring"></i><span></span></div>'; document.body.appendChild(b); } $('span', b).textContent = m; }
+  function dialog(html, onClick) { const d = document.createElement('div'); d.className = 'dlg'; d.innerHTML = html; document.body.appendChild(d);
+    d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-x]')) d.remove(); else onClick && onClick(e, d); }); addEventListener('keydown', function k(e) { if (e.key === 'Escape') { d.remove(); removeEventListener('keydown', k); } }); return d; }
+
+  // ---------- trascina qui i file ----------
+  function dropFiles(onFiles, text = 'Rilascia qui i file') {
+    let z = $('.dropzone'); if (!z) { z = document.createElement('div'); z.className = 'dropzone'; z.innerHTML = `<div>${esc(text)}</div>`; document.body.appendChild(z); }
+    let n = 0; const has = e => !$('.dlg') && [...(e.dataTransfer && e.dataTransfer.types || [])].includes('Files');
+    addEventListener('dragenter', e => { if (!has(e)) return; e.preventDefault(); n++; document.body.classList.add('dragging'); });
+    addEventListener('dragover', e => { if (has(e)) e.preventDefault(); });
+    addEventListener('dragleave', e => { if (!has(e)) return; if (--n <= 0) { n = 0; document.body.classList.remove('dragging'); } });
+    addEventListener('drop', e => { if (!has(e)) return; e.preventDefault(); n = 0; document.body.classList.remove('dragging'); onFiles([...e.dataTransfer.files]); });
+  }
+
+  // ---------- animazioni continue in pausa quando non si vedono ----------
+  function pauseOffscreen(el) { if (!el || !('IntersectionObserver' in window)) return; const set = v => { el.classList.toggle('still', !v); $$('svg', el).forEach(s => { try { v ? s.unpauseAnimations() : s.pauseAnimations(); } catch { } }); };
+    let vis = true; new IntersectionObserver(es => { vis = es[es.length - 1].isIntersecting; set(vis && !document.hidden); }, { rootMargin: '80px' }).observe(el);
+    document.addEventListener('visibilitychange', () => set(vis && !document.hidden)); }
+
+  // ---------- nuova versione pubblicata: ricarica da sola (GitHub Pages tiene la pagina in cache 10 minuti) ----------
+  function autoUpdate(file = 'app.js') {
+    const re = new RegExp(file.replace('.', '\\.') + '\\?v=(\\d+)'), mine = (([...document.scripts].map(s => s.src).find(s => re.test(s)) || '').match(/v=(\d+)/) || [])[1];
+    let last = 0; const check = async () => { if (!mine || Date.now() - last < 60000) return; last = Date.now();
+      try { const h = await fetch('index.html?nc=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : ''); const v = (h.match(re) || [])[1];
+        if (v && v !== mine && sessionStorage.getItem('kit_rel') !== v) { sessionStorage.setItem('kit_rel', v); if ($('.dlg, .busy')) return toast('È disponibile una versione nuova: ricarica la pagina'); location.replace(location.pathname + '?v=' + v + location.hash); } } catch { } };
+    setTimeout(check, 1500); document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); }); setInterval(check, 15 * 60000);
+    if (/[?&]v=\d+/.test(location.search)) history.replaceState(null, '', location.pathname + location.hash);
+  }
+
+  // ---------- niente zoom della pagina sul telefono (tranne dove serve, es. una mappa) ----------
+  function noZoom(allow = '.it2, [data-zoom]') {
+    const ok = e => e.target && e.target.closest && e.target.closest(allow);
+    ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => { if (!ok(e)) e.preventDefault(); }, { passive: false }));
+    document.addEventListener('touchmove', e => { if (e.touches.length > 1 && !ok(e)) e.preventDefault(); }, { passive: false });
+    let last = 0; document.addEventListener('touchend', e => { const n = Date.now(); if (n - last < 320 && !ok(e) && !e.target.closest('input, textarea, select')) e.preventDefault(); last = n; }, { passive: false });
+  }
+
+  // ---------- app installabile (PWA): service worker + pulsante «Installa app» ----------
+  function pwa({ button = '#inst', sw = 'sw.js', name = 'l\'app', icon = 'icone/icona-192.png' } = {}) {
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) addEventListener('load', () => navigator.serviceWorker.register(sw).catch(() => { }));
+    const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+    document.documentElement.classList.toggle('pwa', standalone());
+    const btn = $(button); let bip = null; const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const sync = () => { if (btn) btn.hidden = standalone() || !(bip || ios); };
+    addEventListener('beforeinstallprompt', e => { e.preventDefault(); bip = e; sync(); });
+    addEventListener('appinstalled', () => { bip = null; sync(); toast('App installata: la trovi tra le tue app'); }); sync();
+    if (btn) btn.addEventListener('click', async () => {
+      if (bip) { bip.prompt(); const r = await bip.userChoice.catch(() => ({})); if (r && r.outcome === 'accepted') bip = null; sync(); return; }
+      dialog(`<div class="box" style="text-align:center;max-width:380px"><img src="${esc(icon)}" alt="" width="72" height="72" style="border-radius:18px;display:block;margin:4px auto 10px"><h3>Installa ${esc(name)}</h3>
+        <ol style="text-align:left;display:grid;gap:10px;padding-left:22px"><li>Tocca <b>Condividi</b> nella barra di Safari</li><li>Scegli <b>Aggiungi alla schermata Home</b></li><li>Tocca <b>Aggiungi</b></li></ol><div class="row-btn"><button type="button" class="btn primary" data-x>Ho capito</button></div></div>`);
+    });
+  }
+
+  window.KIT = { $, $$, esc, num, eur, words, tween, count, reveal, navSync, page, spotlight, bars, segs, barCaptions, labels, toast, busy, dialog, dropFiles, pauseOffscreen, autoUpdate, noZoom, pwa };
+})();

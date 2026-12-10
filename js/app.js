@@ -3,9 +3,13 @@ import { createApi } from './data/index.js';
 import { STATUS, PRESENCE } from './data/rules.js';
 import { esc, fmtDate, todayISO, initials } from './util.js';
 
+// Grafica e movimento: kit/kit.js (window.KIT), caricato prima di questo file.
+const KIT = window.KIT;
+const { words, bars, segs } = KIT;
 const api = createApi();
 const state = { me: null, users: [], roles: [], events: [], assignments: [], showPast: false };
 const $ = (sel, root = document) => root.querySelector(sel);
+const main = $('#app');
 
 /* ---------- Avvio ---------- */
 
@@ -16,28 +20,28 @@ async function start() {
     state.me = await api.me();
     if (state.me) await refresh(false);
   } catch (err) {
-    toast(err.message, true);
+    state.me = null;
+    KIT.toast(err.message, true);
   }
   await minSplash;
-  hideSplash();
-  state.me ? render() : renderLogin();
-}
-
-function hideSplash() {
   const splash = $('#splash');
-  splash.classList.add('hide');
-  setTimeout(() => splash.remove(), 500);
+  splash.classList.add('out');
+  setTimeout(() => splash.remove(), 600);
+  state.me ? showApp() : renderLogin();
+  KIT.spotlight();
+  KIT.noZoom();
+  KIT.pwa({ name: 'Presenze', icon: 'icone/icona-192.png' });
+  KIT.autoUpdate('app.js');
 }
 
 async function refresh(draw = true) {
-  const data = await api.loadAll();
-  Object.assign(state, data);
+  Object.assign(state, await api.loadAll());
   const fresh = state.users.find((u) => u.id === state.me.id);
   if (fresh) state.me = { ...state.me, ...fresh };
-  if (draw) render();
+  if (draw) render(true);
 }
 
-/* ---------- Utilità dati ---------- */
+/* ---------- Dati di comodo ---------- */
 
 const roleById = (id) => state.roles.find((r) => r.id === id);
 const userById = (id) => state.users.find((u) => u.id === id);
@@ -46,392 +50,470 @@ const isPast = (ev) => ev.date < todayISO();
 const sortEvents = (list, desc = false) => [...list].sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time) * (desc ? -1 : 1));
 const slotsOf = (ev, roleId) => state.assignments.filter((a) => a.eventId === ev.id && a.roleId === roleId);
 const activeCount = (list) => list.filter((a) => a.status !== STATUS.RIFIUTATO).length;
+const neededRoles = (ev) => Object.keys(ev.needs || {}).filter((rid) => roleById(rid) && Number(ev.needs[rid]) > 0);
+const firstName = (name) => String(name || '').split(' ')[0];
+const when = (ev) => fmtDate(ev.date) + (ev.time ? ' · ore ' + ev.time : '');
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
-function roleTag(role) {
-  if (!role) return '';
-  return `<span class="role-tag" style="--c:${esc(role.color)}">${esc(role.name)}</span>`;
+function openSlots(ev) {
+  return neededRoles(ev).reduce((sum, rid) => sum + Math.max(0, Number(ev.needs[rid]) - activeCount(slotsOf(ev, rid))), 0);
 }
-const statusLabel = { assegnato: 'Da confermare', confermato: 'Confermato', rifiutato: 'Non disponibile' };
+
+const roleTag = (role) => (role ? `<span class="pc-role" style="--c:${esc(role.color)}"><i></i>${esc(role.name)}</span>` : '');
+const STATUS_TXT = { assegnato: 'Da confermare', confermato: 'Confermato', rifiutato: 'Non disponibile' };
+const STATUS_CHIP = { assegnato: 'warn', confermato: 'ok', rifiutato: 'bad' };
+const empty = (txt) => `<p class="pc-empty">${txt}</p>`;
+const phead = (eyebrow, title, sub, extra = '') => `<section class="phead"><p class="eyebrow">${eyebrow}</p><h1>${words(title)}</h1>${sub ? `<p class="psub">${sub}</p>` : ''}${extra}</section>`;
 
 /* ---------- Navigazione ---------- */
 
-const ROUTES = [
-  { id: 'turni', label: 'I miei turni', icon: 'M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V6a2 2 0 012-2z' },
-  { id: 'calendario', label: 'Calendario', icon: 'M4 6h16M4 12h16M4 18h10' },
-  { id: 'presenze', label: 'Presenze', icon: 'M9 11l3 3L22 4M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11', admin: true },
-  { id: 'persone', label: 'Persone', icon: 'M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2M9 11a4 4 0 100-8 4 4 0 000 8zM23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75', admin: true },
-  { id: 'ruoli', label: 'Ruoli', icon: 'M20.6 13.4l-7.2 7.2a2 2 0 01-2.8 0L2 12V2h10l8.6 8.6a2 2 0 010 2.8zM7 7h.01', admin: true },
-  { id: 'profilo', label: 'Profilo', icon: 'M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2M12 11a4 4 0 100-8 4 4 0 000 8z' },
+const NAV = [
+  { id: 'turni', label: 'Turni' },
+  { id: 'calendario', label: 'Calendario' },
+  { id: 'presenze', label: 'Presenze', admin: true },
+  { id: 'gestione', label: 'Gestione', admin: true },
 ];
+const ORDER = ['turni', 'calendario', 'presenze', 'gestione', 'persone', 'ruoli', 'profilo'];
+const ADMIN_ONLY = ['presenze', 'gestione', 'persone', 'ruoli'];
+const NAV_OF = { persone: 'gestione', ruoli: 'gestione' };
+let current = '';
 
-const currentRoute = () => {
+function routeFromHash() {
   const id = location.hash.replace('#/', '') || 'turni';
-  const r = ROUTES.find((x) => x.id === id && (!x.admin || state.me?.isAdmin));
-  return r ? r.id : 'turni';
-};
+  if (!ORDER.includes(id) || (ADMIN_ONLY.includes(id) && !state.me?.isAdmin)) return 'turni';
+  return id;
+}
 
-const icon = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+function showApp() {
+  $('#topbar').hidden = false;
+  $('#me-ini').textContent = initials(state.me.name);
+  $('#nav').innerHTML = NAV.filter((n) => !n.admin || state.me.isAdmin)
+    .map((n, i) => `<button type="button" class="nav-tab" data-go="${n.id}" style="--i:${i}">${n.label}</button>`).join('');
+  current = '';
+  render();
+}
 
-function render() {
-  const route = currentRoute();
-  const nav = ROUTES.filter((r) => !r.admin || state.me.isAdmin)
-    .map((r) => `<a href="#/${r.id}" class="${r.id === route ? 'active' : ''}">${icon(r.icon)}<span>${r.label}</span></a>`).join('');
-  $('#app').innerHTML = `
-    <div class="shell">
-      <header class="topbar">
-        <img src="assets/logo.svg" alt="" class="topbar-logo">
-        <strong>${esc(CONFIG.appName)}</strong>
-        ${api.mode === 'local' ? '<span class="demo-badge">Demo</span>' : ''}
-        <span class="avatar" title="${esc(state.me.name)}">${esc(initials(state.me.name))}</span>
-      </header>
-      <nav class="nav">${nav}</nav>
-      <main id="view" class="view">${VIEWS[route]()}</main>
-    </div>`;
+function go(id) {
+  if (location.hash !== '#/' + id) location.hash = '#/' + id;
+  else render();
 }
 
 window.addEventListener('hashchange', () => state.me && render());
 
-/* ---------- Login ---------- */
+function render(still = false) {
+  const route = routeFromHash();
+  const same = route === current;
+  const back = ORDER.indexOf(route) < ORDER.indexOf(current);
+  const navId = NAV_OF[route] || route;
+  document.querySelectorAll('.nav-tab').forEach((t) => t.classList.toggle('on', t.dataset.go === navId));
+  $('.pc-me').classList.toggle('on', route === 'profilo');
+  const html = VIEWS[route]();
+  if (same && still) {
+    // ridisegno dopo un salvataggio: stessa pagina, nessuna animazione di entrata
+    if (main.innerHTML === html) return;
+    main.classList.add('pc-still');
+    KIT.page(main, route, html, false);
+    main.querySelectorAll('.rv').forEach((x) => x.classList.add('go'));
+    return;
+  }
+  main.classList.remove('pc-still');
+  current = route;
+  KIT.page(main, route, html, back);
+  KIT.reveal(main);
+  KIT.barCaptions(main);
+  requestAnimationFrame(() => KIT.navSync());
+}
+
+/* ---------- Accesso ---------- */
 
 function renderLogin() {
-  $('#app').innerHTML = `
-    <div class="login">
-      <form class="card login-card" id="login-form">
-        <img src="assets/logo.svg" alt="Logo della chiesa" class="login-logo">
+  $('#topbar').hidden = true;
+  main.classList.remove('pc-still');
+  main.innerHTML = `
+    <div class="pc-login">
+      <form class="card pc-login-card" id="login-form">
+        <img src="assets/logo.svg" alt="Logo della chiesa" class="pc-login-logo">
         <h1>${esc(CONFIG.appName)}</h1>
         <p class="muted">Accedi per vedere i tuoi turni</p>
-        <label>Nome utente<input name="username" autocomplete="username" required autocapitalize="none"></label>
-        <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
-        <p class="error" hidden></p>
-        <button class="btn primary block">Accedi</button>
-        ${api.mode === 'local' ? '<p class="hint">Modalità demo: amministratore <b>admin</b> / <b>admin</b>, utenti <b>marco</b>, <b>giulia</b>, <b>luca</b>, <b>sara</b> con password <b>demo</b>.</p>' : ''}
+        <label class="fld"><small>Nome utente</small><input name="username" autocomplete="username" required autocapitalize="none" spellcheck="false"></label>
+        <label class="fld"><small>Password</small><input name="password" type="password" autocomplete="current-password" required></label>
+        <p class="pc-err" hidden></p>
+        <button class="btn primary">Accedi</button>
+        ${api.mode === 'local' ? '<p class="pc-hint">Modalità demo · amministratore <b>admin</b> / <b>admin</b> · utenti <b>marco</b>, <b>giulia</b>, <b>luca</b>, <b>sara</b> con password <b>demo</b></p>' : ''}
       </form>
     </div>`;
   $('#login-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
-    const err = $('.error', e.target);
+    const err = $('.pc-err', e.target);
+    const btn = $('button', e.target);
+    btn.disabled = true;
     try {
       state.me = await api.login(f.get('username'), f.get('password'));
       await refresh(false);
-      location.hash = '#/turni';
-      render();
+      history.replaceState(null, '', '#/turni');
+      showApp();
     } catch (ex) {
       err.textContent = ex.message;
       err.hidden = false;
+    } finally {
+      btn.disabled = false;
     }
   });
 }
 
-/* ---------- Viste ---------- */
+/* ---------- Pagine ---------- */
 
 const VIEWS = {
   turni() {
-    const mine = state.assignments.filter((a) => a.userId === state.me.id)
-      .map((a) => ({ a, ev: eventById(a.eventId) }))
-      .filter((x) => x.ev && !isPast(x.ev))
-      .sort((x, y) => (x.ev.date + x.ev.time).localeCompare(y.ev.date + y.ev.time));
+    const me = state.me;
+    const mineAll = state.assignments.filter((a) => a.userId === me.id).map((a) => ({ a, ev: eventById(a.eventId) })).filter((x) => x.ev);
+    const mine = mineAll.filter((x) => !isPast(x.ev)).sort((x, y) => (x.ev.date + x.ev.time).localeCompare(y.ev.date + y.ev.time));
+    const toConfirm = mine.filter((x) => x.a.status === STATUS.ASSEGNATO).length;
+    const confirmed = mine.filter((x) => x.a.status === STATUS.CONFERMATO).length;
+    const past = mineAll.filter((x) => isPast(x.ev) && x.a.presence);
+    const present = past.filter((x) => x.a.presence === PRESENCE.PRESENTE).length;
 
     const open = [];
     sortEvents(state.events.filter((e) => !isPast(e))).forEach((ev) => {
-      (state.me.roleIds || []).forEach((rid) => {
+      (me.roleIds || []).forEach((rid) => {
         const need = Number(ev.needs?.[rid] || 0);
         const slots = slotsOf(ev, rid);
-        if (need && activeCount(slots) < need && !slots.some((a) => a.userId === state.me.id)) open.push({ ev, rid, free: need - activeCount(slots) });
+        const free = need - activeCount(slots);
+        if (need && free > 0 && !slots.some((a) => a.userId === me.id)) open.push({ ev, rid, free });
       });
     });
 
-    const mineHtml = mine.length ? mine.map(({ a, ev }) => `
-      <article class="card shift ${a.status}">
-        <div class="shift-date"><span>${esc(fmtDate(ev.date, { day: 'numeric' }))}</span><small>${esc(fmtDate(ev.date, { month: 'short' }))}</small></div>
-        <div class="shift-body">
-          <h3>${esc(ev.title)}</h3>
-          <p class="muted">${esc(fmtDate(ev.date))}${ev.time ? ' · ore ' + esc(ev.time) : ''}</p>
-          ${roleTag(roleById(a.roleId))} <span class="status ${a.status}">${statusLabel[a.status]}</span>
-        </div>
-        <div class="shift-actions">
-          ${a.status !== STATUS.CONFERMATO ? `<button class="btn primary sm" data-action="set-status" data-id="${a.id}" data-status="confermato">Confermo</button>` : ''}
-          ${a.status !== STATUS.RIFIUTATO ? `<button class="btn ghost sm" data-action="set-status" data-id="${a.id}" data-status="rifiutato">Non posso</button>` : ''}
-        </div>
-      </article>`).join('') : '<p class="empty">Nessun turno in programma.</p>';
+    // ultime 8 settimane di servizio (per il mini-grafico)
+    const weeks = Array(8).fill(0);
+    const today = new Date(todayISO() + 'T00:00:00');
+    mineAll.filter((x) => isPast(x.ev) && x.a.status !== STATUS.RIFIUTATO).forEach((x) => {
+      const w = 7 - Math.floor((today - new Date(x.ev.date + 'T00:00:00')) / (7 * 864e5));
+      if (w >= 0 && w < 8) weeks[w]++;
+    });
 
-    const openHtml = open.length ? open.map(({ ev, rid, free }) => `
-      <article class="card row">
-        <div>
-          <strong>${esc(ev.title)}</strong> <span class="muted">· ${esc(fmtDate(ev.date))}${ev.time ? ' · ' + esc(ev.time) : ''}</span><br>
-          ${roleTag(roleById(rid))} <small class="muted">${free} ${free === 1 ? 'posto libero' : 'posti liberi'}</small>
-        </div>
-        <button class="btn sm" data-action="volunteer" data-event="${ev.id}" data-role="${rid}">Mi offro</button>
-      </article>`).join('') : '<p class="empty">Tutti i turni dei tuoi ruoli sono coperti.</p>';
+    const mineHtml = mine.length ? mine.map(({ a, ev }, n) => `
+      <div class="row pc-shift ${a.status}" style="--n:${n}">
+        <span class="pc-day"><b>${esc(fmtDate(ev.date, { day: 'numeric' }))}</b><small>${esc(fmtDate(ev.date, { month: 'short' }).replace('.', ''))}</small></span>
+        <span class="pc-shift-t"><b>${esc(ev.title)}</b><small>${esc(when(ev))}</small><span>${roleTag(roleById(a.roleId))}<span class="chip ${STATUS_CHIP[a.status]}">${STATUS_TXT[a.status]}</span></span></span>
+        <span class="pc-btns">
+          ${a.status !== STATUS.CONFERMATO ? `<button type="button" class="btn sm primary" data-act="set-status" data-id="${a.id}" data-status="confermato">Confermo</button>` : ''}
+          ${a.status !== STATUS.RIFIUTATO ? `<button type="button" class="btn sm" data-act="set-status" data-id="${a.id}" data-status="rifiutato">Non posso</button>` : ''}
+        </span>
+      </div>`).join('') : empty('Nessun turno in programma.');
 
+    const openHtml = open.length ? open.map(({ ev, rid, free }, n) => `
+      <div class="row pc-open" style="--n:${n}">
+        <span><b>${esc(ev.title)}</b><br><small>${esc(when(ev))}</small><span class="pc-tags">${roleTag(roleById(rid))}<span class="chip">${plural(free, 'posto libero', 'posti liberi')}</span></span></span>
+        <span class="pc-btns"><button type="button" class="btn sm primary" data-act="volunteer" data-event="${ev.id}" data-role="${rid}">Mi offro</button></span>
+      </div>`).join('') : empty('Tutti i turni dei tuoi ruoli sono coperti.');
+
+    const weekday = fmtDate(todayISO(), { weekday: 'long' });
     return `
-      <h1>Ciao ${esc(state.me.name.split(' ')[0])}</h1>
-      <section><h2>I miei prossimi turni</h2>${mineHtml}</section>
-      <section><h2>Turni da coprire nei tuoi ruoli</h2>${openHtml}</section>`;
+      ${phead(`${weekday} · i tuoi servizi`, `Ciao ${firstName(me.name)}!`, toConfirm ? `Hai ${plural(toConfirm, 'turno', 'turni')} da confermare` : 'Ecco i tuoi prossimi turni')}
+      <div class="kps">
+        <div class="kp rv"><small>Prossimi turni</small><b data-count="${mine.length}">${mine.length}</b><span class="kp-s">${plural(confirmed, 'confermato', 'confermati')}</span>${segs(confirmed, mine.length, 'confermati')}</div>
+        <div class="kp ${toConfirm ? 'warn' : 'good'} rv"><small>Da confermare</small><b data-count="${toConfirm}">${toConfirm}</b><span class="kp-s">${toConfirm ? 'rispondi qui sotto' : 'tutto a posto'}</span>${segs(toConfirm, mine.length, 'da confermare')}</div>
+        <div class="kp ${open.length ? 'bad' : 'good'} rv"><small>Posti da coprire</small><b data-count="${open.length}">${open.length}</b><span class="kp-s">nei tuoi ruoli</span>${bars(weeks, (i) => (i === 7 ? 'questa settimana' : `${7 - i} sett. fa`), ['servizio', 'servizi'])}</div>
+        <div class="kp good rv"><small>Presenza</small><b>${past.length ? Math.round((present / past.length) * 100) + '%' : '—'}</b><span class="kp-s">${past.length ? `${present} su ${past.length} servizi` : 'nessun servizio passato'}</span>${segs(present, past.length, 'presenze')}</div>
+      </div>
+      <div class="grid2" style="margin-top:14px">
+        <div class="card rv"><div class="card-h"><h3>I miei prossimi turni</h3><span class="muted small">${plural(mine.length, 'turno', 'turni')}</span></div><div class="rows">${mineHtml}</div></div>
+        <div class="card rv"><div class="card-h"><h3>Turni da coprire nei tuoi ruoli</h3>${open.length ? `<span class="chip bad">${open.length}</span>` : ''}</div><div class="rows">${openHtml}</div></div>
+      </div>`;
   },
 
   calendario() {
-    const list = sortEvents(state.events.filter((e) => state.showPast || !isPast(e)), state.showPast);
     const admin = state.me.isAdmin;
-    const cards = list.map((ev) => {
-      const roles = Object.keys(ev.needs || {}).filter((rid) => roleById(rid) && Number(ev.needs[rid]) > 0);
-      const slotsHtml = roles.map((rid) => {
+    const upcoming = state.events.filter((e) => !isPast(e));
+    const list = state.showPast ? sortEvents(state.events.filter(isPast), true) : sortEvents(upcoming);
+    const free = upcoming.reduce((s, ev) => s + openSlots(ev), 0);
+
+    const cards = list.map((ev, n) => {
+      const past = isPast(ev);
+      const slotsHtml = neededRoles(ev).map((rid) => {
         const need = Number(ev.needs[rid]);
         const slots = slotsOf(ev, rid);
+        const count = activeCount(slots);
         const chips = slots.map((a) => {
           const u = userById(a.userId);
-          const canRemove = (admin || a.userId === state.me.id) && (admin || !isPast(ev));
-          return `<span class="chip ${a.status}" title="${statusLabel[a.status]}">${esc(u ? u.name : 'Utente rimosso')}${a.presence ? ` <em>${a.presence === 'presente' ? '✓' : '✗'}</em>` : ''}${canRemove ? `<button aria-label="Togli" data-action="unassign" data-id="${a.id}">×</button>` : ''}</span>`;
+          const canRemove = admin || (a.userId === state.me.id && !past);
+          const mark = a.presence ? ` <em>${a.presence === PRESENCE.PRESENTE ? '✓' : '✗'}</em>` : '';
+          return `<span class="chip ${STATUS_CHIP[a.status]} ${canRemove ? '' : 'solo'}" title="${STATUS_TXT[a.status]}">${esc(u ? u.name : 'Utente rimosso')}${mark}${canRemove ? `<button type="button" class="pc-x" aria-label="Togli dal turno" data-act="unassign" data-id="${a.id}">×</button>` : ''}</span>`;
         }).join('');
         let add = '';
-        if (activeCount(slots) < need) {
+        if (count < need) {
           if (admin) {
             const taken = new Set(slots.map((a) => a.userId));
             const options = state.users.filter((u) => u.active && (u.roleIds || []).includes(rid) && !taken.has(u.id))
-              .map((u) => `<option value="${u.id}">${esc(u.name)}</option>`).join('');
-            add = options ? `<select data-action="assign" data-event="${ev.id}" data-role="${rid}"><option value="">+ Assegna…</option>${options}</select>` : '<small class="muted">Nessuno disponibile con questo ruolo</small>';
-          } else if (!isPast(ev) && (state.me.roleIds || []).includes(rid) && !slots.some((a) => a.userId === state.me.id)) {
-            add = `<button class="btn sm" data-action="volunteer" data-event="${ev.id}" data-role="${rid}">Mi offro</button>`;
+              .sort((a, b) => a.name.localeCompare(b.name)).map((u) => `<option value="${u.id}">${esc(u.name)}</option>`).join('');
+            add = options ? `<select class="pc-pick" data-act="assign" data-event="${ev.id}" data-role="${rid}" aria-label="Assegna una persona"><option value="">+ Assegna</option>${options}</select>` : '<small class="muted">Nessuno con questo ruolo</small>';
+          } else if (!past && (state.me.roleIds || []).includes(rid) && !slots.some((a) => a.userId === state.me.id)) {
+            add = `<button type="button" class="btn sm primary" data-act="volunteer" data-event="${ev.id}" data-role="${rid}">Mi offro</button>`;
           }
         }
-        const full = activeCount(slots) >= need;
-        return `<li><div class="slot-head">${roleTag(roleById(rid))}<small class="${full ? 'ok' : 'warn'}">${activeCount(slots)}/${need}</small></div><div class="slot-people">${chips}${add}</div></li>`;
+        return `<li><div class="pc-slot-h">${roleTag(roleById(rid))}<span class="pc-count ${count >= need ? 'full' : ''}">${count}/${need}</span></div><div class="pc-people">${chips}${add}</div></li>`;
       }).join('');
+      const freeN = openSlots(ev);
       return `
-        <article class="card event ${isPast(ev) ? 'past' : ''}">
-          <header>
-            <div><h3>${esc(ev.title)}</h3><p class="muted">${esc(fmtDate(ev.date))}${ev.time ? ' · ore ' + esc(ev.time) : ''}</p></div>
-            ${admin ? `<div class="actions"><button class="btn ghost sm" data-action="edit-event" data-id="${ev.id}">Modifica</button><button class="btn ghost sm danger" data-action="delete-event" data-id="${ev.id}">Elimina</button></div>` : ''}
-          </header>
-          ${ev.notes ? `<p class="notes">${esc(ev.notes)}</p>` : ''}
-          <ul class="slots">${slotsHtml || '<li class="muted">Nessun ruolo richiesto.</li>'}</ul>
+        <article class="card pc-ev rv ${past ? 'past' : ''}" style="--n:${n}">
+          <div class="card-h">
+            <div><h3>${esc(ev.title)}</h3><div class="pc-ev-when">${esc(when(ev))}</div></div>
+            ${admin ? `<span class="pc-btns"><button type="button" class="btn sm" data-act="edit-event" data-id="${ev.id}">Modifica</button></span>` : (freeN && !past ? `<span class="chip warn">${plural(freeN, 'posto libero', 'posti liberi')}</span>` : '')}
+          </div>
+          ${ev.notes ? `<p class="pc-note">${esc(ev.notes)}</p>` : ''}
+          <ul class="pc-slots">${slotsHtml || '<li class="muted">Nessun ruolo richiesto.</li>'}</ul>
         </article>`;
     }).join('');
-    return `
-      <div class="view-head">
-        <h1>Calendario turni</h1>
-        <div class="actions">
-          <label class="switch"><input type="checkbox" data-action="toggle-past" ${state.showPast ? 'checked' : ''}> Mostra passati</label>
-          ${admin ? '<button class="btn primary" data-action="new-event">+ Nuovo evento</button>' : ''}
-        </div>
+
+    const acts = `<div class="pc-acts">
+        <button type="button" class="chip-f ${state.showPast ? '' : 'on'}" data-act="show-past" data-v="0">Prossimi</button>
+        <button type="button" class="chip-f ${state.showPast ? 'on' : ''}" data-act="show-past" data-v="1">Passati</button>
+        ${admin ? '<button type="button" class="btn white" data-act="new-event">+ Nuovo evento</button>' : ''}
       </div>
-      ${cards || '<p class="empty">Nessun evento in calendario.</p>'}`;
+      <div class="pc-legend"><span><i style="background:var(--ok)"></i>Confermato</span><span><i style="background:var(--warn-c)"></i>Da confermare</span><span><i style="background:var(--faint)"></i>Non disponibile</span></div>`;
+    return `
+      ${phead('Calendario', state.showPast ? 'Servizi passati' : 'Turni in programma', state.showPast ? plural(list.length, 'evento', 'eventi') : `${plural(upcoming.length, 'evento', 'eventi')} · ${free ? plural(free, 'posto da coprire', 'posti da coprire') : 'tutti i posti coperti'}`, acts)}
+      ${list.length ? `<div class="pc-events">${cards}</div>` : `<div class="card">${empty(state.showPast ? 'Nessun evento passato.' : 'Nessun evento in calendario.')}</div>`}`;
   },
 
   presenze() {
     const past = sortEvents(state.events.filter(isPast), true);
     const pastIds = new Set(past.map((e) => e.id));
+    const pastAssign = state.assignments.filter((a) => pastIds.has(a.eventId) && a.status !== STATUS.RIFIUTATO);
+    const marked = pastAssign.filter((a) => a.presence);
+    const present = marked.filter((a) => a.presence === PRESENCE.PRESENTE).length;
+    const toMark = pastAssign.length - marked.length;
+
     const rows = state.users.filter((u) => u.active).map((u) => {
-      const list = state.assignments.filter((a) => a.userId === u.id && pastIds.has(a.eventId) && a.status !== STATUS.RIFIUTATO);
+      const list = pastAssign.filter((a) => a.userId === u.id);
       const pres = list.filter((a) => a.presence === PRESENCE.PRESENTE).length;
       const abs = list.filter((a) => a.presence === PRESENCE.ASSENTE).length;
-      const marked = pres + abs;
-      return { u, total: list.length, pres, abs, pct: marked ? Math.round((pres / marked) * 100) : null };
+      return { u, total: list.length, pres, abs, pct: pres + abs ? Math.round((pres / (pres + abs)) * 100) : null };
     }).sort((a, b) => b.total - a.total || a.u.name.localeCompare(b.u.name));
 
-    const table = `
-      <div class="card table-wrap"><table>
-        <thead><tr><th>Persona</th><th>Turni</th><th>Presente</th><th>Assente</th><th>Presenza</th></tr></thead>
-        <tbody>${rows.map((r) => `<tr><td>${esc(r.u.name)}</td><td>${r.total}</td><td>${r.pres}</td><td>${r.abs}</td><td>${r.pct === null ? '—' : `<span class="bar"><span style="width:${r.pct}%"></span></span> ${r.pct}%`}</td></tr>`).join('')}</tbody>
-      </table></div>`;
+    const table = `<div class="tbl-wrap"><table class="tbl">
+      <thead><tr><th class="l">Persona</th><th>Turni</th><th>Presente</th><th>Assente</th><th>Presenza</th></tr></thead>
+      <tbody>${rows.map((r) => `<tr><td class="l"><b>${esc(r.u.name)}</b><small>${(r.u.roleIds || []).map((x) => esc(roleById(x)?.name || '')).filter(Boolean).join(' · ') || 'nessun ruolo'}</small></td><td>${r.total}</td><td>${r.pres}</td><td>${r.abs}</td><td>${r.pct === null ? '—' : `<span class="pc-bar"><i style="--p:${r.pct / 100}"></i></span>${r.pct}%`}</td></tr>`).join('')}</tbody>
+    </table></div>`;
 
-    const events = past.map((ev) => {
-      const list = state.assignments.filter((a) => a.eventId === ev.id && a.status !== STATUS.RIFIUTATO);
-      return `
-        <article class="card">
-          <h3>${esc(ev.title)} <span class="muted">· ${esc(fmtDate(ev.date))}</span></h3>
-          ${list.length ? `<ul class="presence-list">${list.map((a) => `
-            <li>
-              <span>${esc(userById(a.userId)?.name || 'Utente rimosso')} ${roleTag(roleById(a.roleId))}</span>
-              <span class="seg">
-                <button class="${a.presence === 'presente' ? 'on ok' : ''}" data-action="presence" data-id="${a.id}" data-value="presente">Presente</button>
-                <button class="${a.presence === 'assente' ? 'on ko' : ''}" data-action="presence" data-id="${a.id}" data-value="assente">Assente</button>
-              </span>
-            </li>`).join('')}</ul>` : '<p class="muted">Nessun turno assegnato.</p>'}
-        </article>`;
+    const events = past.map((ev, i) => {
+      const list = pastAssign.filter((a) => a.eventId === ev.id);
+      return `<div class="pc-mark-ev ${i >= 3 ? 'xtra' : ''}">
+        <h4>${esc(ev.title)} <small>· ${esc(fmtDate(ev.date))}</small></h4>
+        ${list.length ? list.map((a) => `<div class="pc-mark-row">
+            <span><b>${esc(userById(a.userId)?.name || 'Utente rimosso')}</b>${roleTag(roleById(a.roleId))}</span>
+            <span class="pc-seg">
+              <button type="button" class="${a.presence === PRESENCE.PRESENTE ? 'on ok' : ''}" data-act="presence" data-id="${a.id}" data-value="presente">Presente</button>
+              <button type="button" class="${a.presence === PRESENCE.ASSENTE ? 'on bad' : ''}" data-act="presence" data-id="${a.id}" data-value="assente">Assente</button>
+            </span></div>`).join('') : '<p class="muted small">Nessun turno assegnato.</p>'}
+      </div>`;
     }).join('');
 
     return `
-      <h1>Presenze</h1>
-      <section><h2>Riepilogo</h2>${table}</section>
-      <section><h2>Segna le presenze</h2>${events || '<p class="empty">Nessun evento passato.</p>'}</section>`;
+      ${phead('Presenze', 'Chi c’era', 'Segna le presenze dei servizi passati e guarda il riepilogo')}
+      <div class="kps">
+        <div class="kp rv"><small>Servizi passati</small><b data-count="${past.length}">${past.length}</b><span class="kp-s">${plural(pastAssign.length, 'turno', 'turni')} assegnati</span>${segs(marked.length, pastAssign.length, 'segnati')}</div>
+        <div class="kp ${toMark ? 'warn' : 'good'} rv"><small>Da segnare</small><b data-count="${toMark}">${toMark}</b><span class="kp-s">${toMark ? 'presenze mancanti' : 'tutto segnato'}</span>${segs(toMark, pastAssign.length, 'da segnare')}</div>
+        <div class="kp good rv"><small>Presenza media</small><b>${marked.length ? Math.round((present / marked.length) * 100) + '%' : '—'}</b><span class="kp-s">${present} su ${marked.length} segnati</span>${segs(present, marked.length, 'presenti')}</div>
+      </div>
+      <div class="grid2" style="margin-top:14px">
+        <div class="card rv"><div class="card-h"><h3>Segna le presenze</h3><span class="muted small">${plural(past.length, 'evento', 'eventi')}</span></div>
+          ${events ? `<div class="pc-mark">${events}</div>${past.length > 3 ? `<button type="button" class="cmore" data-cmore><span>Mostra tutti (${past.length})</span><span>Mostra meno</span></button>` : ''}` : empty('Nessun evento passato.')}
+        </div>
+        <div class="card rv"><div class="card-h"><h3>Riepilogo per persona</h3><span class="muted small">persone attive</span></div>${table}</div>
+      </div>`;
+  },
+
+  gestione() {
+    const active = state.users.filter((u) => u.active).length;
+    const admins = state.users.filter((u) => u.isAdmin).length;
+    const noRole = state.users.filter((u) => u.active && !(u.roleIds || []).length).length;
+    return `
+      ${phead('Gestione', 'Persone e ruoli', 'Crea gli account, assegna i ruoli e decidi chi è amministratore')}
+      <div class="card rv"><div class="card-h"><h3>Scegli cosa gestire</h3></div>
+        <div class="tiles">
+          <button type="button" class="tile go" style="--i:0" data-go="persone"><span class="tile-h"><i></i>Persone</span><span class="tile-n"><b>${state.users.length}</b> account</span><span class="tile-s">${plural(active, 'attivo', 'attivi')} · ${plural(admins, 'amministratore', 'amministratori')}</span><span class="tile-go">›</span></button>
+          <button type="button" class="tile info" style="--i:1" data-go="ruoli"><span class="tile-h"><i></i>Ruoli</span><span class="tile-n"><b>${state.roles.length}</b> ${state.roles.length === 1 ? 'ruolo' : 'ruoli'}</span><span class="tile-s">postazioni e servizi</span><span class="tile-go">›</span></button>
+          ${noRole ? `<button type="button" class="tile open" style="--i:2" data-go="persone"><span class="tile-h"><i></i>Senza ruolo</span><span class="tile-n"><b>${noRole}</b> ${noRole === 1 ? 'persona' : 'persone'}</span><span class="tile-s">assegna almeno un ruolo</span><span class="tile-go">›</span></button>` : ''}
+        </div>
+      </div>`;
   },
 
   persone() {
-    const users = [...state.users].sort((a, b) => a.name.localeCompare(b.name));
+    const users = [...state.users].sort((a, b) => (b.active - a.active) || a.name.localeCompare(b.name));
     return `
-      <div class="view-head"><h1>Persone</h1><button class="btn primary" data-action="new-user">+ Nuovo account</button></div>
-      <div class="grid">${users.map((u) => `
-        <article class="card person ${u.active ? '' : 'inactive'}">
-          <span class="avatar lg">${esc(initials(u.name))}</span>
-          <div>
-            <h3>${esc(u.name)} ${u.isAdmin ? '<span class="badge">Admin</span>' : ''} ${u.active ? '' : '<span class="badge muted">Disattivato</span>'}</h3>
-            <p class="muted">@${esc(u.username)}</p>
-            <div class="tags">${(u.roleIds || []).map((r) => roleTag(roleById(r))).join('') || '<small class="muted">Nessun ruolo</small>'}</div>
-          </div>
-          <button class="btn ghost sm" data-action="edit-user" data-id="${u.id}">Modifica</button>
-        </article>`).join('')}
-      </div>`;
+      ${phead('Gestione', 'Persone', plural(users.length, 'account', 'account'), '<div class="pc-acts"><button type="button" class="btn white" data-act="new-user">+ Nuovo account</button></div>')}
+      <nav class="crumbs"><button type="button" data-go="gestione">Gestione</button><i>›</i><b>Persone</b></nav>
+      <div class="card rv"><div class="pc-people-grid rows">${users.map((u, n) => `
+        <div class="row pc-person ${u.active ? '' : 'off'}" style="--n:${n}">
+          <span class="pc-av">${esc(initials(u.name))}</span>
+          <span><b>${esc(u.name)}</b> ${u.isAdmin ? '<span class="chip blue">Admin</span>' : ''} ${u.active ? '' : '<span class="chip">Disattivato</span>'}<br><small>@${esc(u.username)}</small>
+            <span class="pc-tags">${(u.roleIds || []).map((r) => roleTag(roleById(r))).join('') || '<small class="muted">Nessun ruolo</small>'}</span></span>
+          <button type="button" class="btn sm" data-act="edit-user" data-id="${u.id}">Modifica</button>
+        </div>`).join('')}</div></div>`;
   },
 
   ruoli() {
     return `
-      <div class="view-head"><h1>Ruoli</h1><button class="btn primary" data-action="new-role">+ Nuovo ruolo</button></div>
-      <div class="card"><ul class="role-list">${state.roles.map((r) => {
-        const n = state.users.filter((u) => (u.roleIds || []).includes(r.id)).length;
-        return `<li>${roleTag(r)} <small class="muted">${n} ${n === 1 ? 'persona' : 'persone'}</small>
-          <span class="actions"><button class="btn ghost sm" data-action="edit-role" data-id="${r.id}">Modifica</button><button class="btn ghost sm danger" data-action="delete-role" data-id="${r.id}">Elimina</button></span></li>`;
-      }).join('')}</ul></div>`;
+      ${phead('Gestione', 'Ruoli', 'Le postazioni e i servizi per cui servono persone', '<div class="pc-acts"><button type="button" class="btn white" data-act="new-role">+ Nuovo ruolo</button></div>')}
+      <nav class="crumbs"><button type="button" data-go="gestione">Gestione</button><i>›</i><b>Ruoli</b></nav>
+      <div class="card rv"><div class="rows pc-roles-list">${state.roles.map((r, n) => {
+        const k = state.users.filter((u) => (u.roleIds || []).includes(r.id)).length;
+        return `<div class="row" style="--n:${n}"><span class="pc-swatch" style="--c:${esc(r.color)}"></span><span><b>${esc(r.name)}</b><br><small>${plural(k, 'persona', 'persone')}</small></span>
+          <button type="button" class="btn sm" data-act="edit-role" data-id="${r.id}">Modifica</button></div>`;
+      }).join('') || empty('Nessun ruolo: creane uno.')}</div></div>`;
   },
 
   profilo() {
+    const me = state.me;
     return `
-      <h1>Profilo</h1>
-      <article class="card person">
-        <span class="avatar lg">${esc(initials(state.me.name))}</span>
-        <div>
-          <h3>${esc(state.me.name)} ${state.me.isAdmin ? '<span class="badge">Admin</span>' : ''}</h3>
-          <div class="tags">${(state.me.roleIds || []).map((r) => roleTag(roleById(r))).join('') || '<small class="muted">Nessun ruolo</small>'}</div>
+      ${phead('Profilo', me.name, me.isAdmin ? 'Amministratore' : 'Il tuo account')}
+      <div class="grid2">
+        <div class="card rv">
+          <div class="pc-me-card"><span class="pc-av lg">${esc(initials(me.name))}</span>
+            <div><h3>${esc(me.name)}</h3><small class="muted">@${esc(me.username || '')}</small><div class="pc-tags">${(me.roleIds || []).map((r) => roleTag(roleById(r))).join('') || '<small class="muted">Nessun ruolo</small>'}</div></div></div>
         </div>
-      </article>
-      <section><h2>Cambia password</h2>
-        <form class="card form" id="pw-form">
-          <label>Password attuale<input type="password" name="old" required autocomplete="current-password"></label>
-          <label>Nuova password<input type="password" name="new" required minlength="4" autocomplete="new-password"></label>
-          <button class="btn primary">Aggiorna password</button>
+        <form class="card rv pc-form" id="pw-form">
+          <div class="card-h" style="margin:0"><h3>Cambia password</h3></div>
+          <label class="fld"><small>Password attuale</small><input type="password" name="old" required autocomplete="current-password"></label>
+          <label class="fld"><small>Nuova password</small><input type="password" name="new" required minlength="4" autocomplete="new-password"></label>
+          <div><button class="btn primary">Aggiorna password</button></div>
         </form>
-      </section>
-      <section><h2>App</h2>
-        <div class="card stack">
-          <button class="btn" data-action="install" ${installPrompt ? '' : 'hidden'}>Installa l'app su questo dispositivo</button>
-          <p class="muted small" ${installPrompt ? 'hidden' : ''}>Per installare l'app: su iPhone tocca <b>Condividi → Aggiungi alla schermata Home</b>; su Android e PC usa <b>Installa app</b> nel menu del browser.</p>
-          ${api.mode === 'local' ? `<p class="muted small">Modalità demo: i dati restano solo in questo browser.</p>${state.me.isAdmin ? '<button class="btn ghost" data-action="reset-demo">Ripristina dati di prova</button>' : ''}` : ''}
-          <button class="btn danger" data-action="logout">Esci</button>
+        <div class="card rv"><div class="card-h"><h3>App</h3></div>
+          <div class="pc-stack">
+            <p class="muted small">Per installarla: su iPhone tocca <b>Condividi → Aggiungi alla schermata Home</b>; su Android e computer usa il pulsante <b>Installa</b> in alto o nel menu del browser.</p>
+            ${api.mode === 'local' ? `<p class="muted small">Modalità demo: i dati restano solo in questo browser.</p>${me.isAdmin ? '<button type="button" class="btn" data-act="reset-demo">Ripristina dati di prova</button>' : ''}` : ''}
+            <button type="button" class="btn danger" data-act="logout">Esci</button>
+          </div>
         </div>
-      </section>`;
+      </div>`;
   },
 };
 
-/* ---------- Dialoghi ---------- */
+/* ---------- Finestre ---------- */
 
-function openDialog(title, body, onSubmit, { submitLabel = 'Salva', extra = '' } = {}) {
-  const dlg = $('#dialog');
-  dlg.innerHTML = `
-    <form class="form">
-      <h2>${esc(title)}</h2>
-      ${body}
-      <p class="error" hidden></p>
-      <footer>${extra}<span class="spacer"></span><button type="button" class="btn ghost" data-close>Annulla</button><button class="btn primary">${esc(submitLabel)}</button></footer>
-    </form>`;
-  const form = $('form', dlg);
-  $('[data-close]', dlg).onclick = () => dlg.close();
-  form.onsubmit = async (e) => {
+function formDialog(title, body, onSubmit, { submit = 'Salva', extra = '' } = {}) {
+  const d = KIT.dialog(`<form class="pc-form"><h3>${esc(title)}</h3>${body}<p class="pc-err" hidden></p>
+    <div class="row-btn">${extra}<button type="button" class="btn sm" data-x>Annulla</button><button class="btn sm primary">${esc(submit)}</button></div></form>`);
+  const form = $('form', d);
+  form.addEventListener('click', (e) => {
+    const step = e.target.closest('[data-step]');
+    if (!step) return;
+    const input = $('input', step.parentElement);
+    input.value = Math.max(0, Math.min(20, Number(input.value || 0) + Number(step.dataset.step)));
+  });
+  form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const err = $('.error', form);
+    const err = $('.pc-err', form);
     try {
-      await onSubmit(new FormData(form), form);
-      dlg.close();
+      await onSubmit(new FormData(form));
+      d.remove();
       await refresh();
     } catch (ex) {
       err.textContent = ex.message;
       err.hidden = false;
     }
-  };
-  dlg.showModal();
-  return dlg;
+  });
+  const first = $('input:not([type=hidden])', form);
+  if (first && matchMedia('(hover: hover)').matches) first.focus();
+  return d;
 }
 
 function eventDialog(ev = null) {
   const needs = ev?.needs || {};
-  const rolesHtml = state.roles.map((r) => `
-    <label class="need">${roleTag(r)}<input type="number" min="0" max="20" name="need-${r.id}" value="${Number(needs[r.id] || 0)}"></label>`).join('');
-  openDialog(ev ? 'Modifica evento' : 'Nuovo evento', `
-    <label>Titolo<input name="title" required value="${esc(ev?.title || 'Culto domenicale')}"></label>
-    <div class="two">
-      <label>Data<input type="date" name="date" required value="${esc(ev?.date || todayISO())}"></label>
-      <label>Ora<input type="time" name="time" value="${esc(ev?.time || '10:30')}"></label>
+  const rows = state.roles.map((r) => `<div class="pc-need">${roleTag(r)}<span class="pc-step"><button type="button" data-step="-1" aria-label="Meno">−</button><input type="number" min="0" max="20" name="need-${r.id}" value="${Number(needs[r.id] || 0)}" aria-label="Persone per ${esc(r.name)}"><button type="button" data-step="1" aria-label="Più">+</button></span></div>`).join('');
+  const d = formDialog(ev ? 'Modifica evento' : 'Nuovo evento', `
+    <label class="fld"><small>Titolo</small><input name="title" required value="${esc(ev?.title || 'Culto domenicale')}"></label>
+    <div class="pc-two">
+      <label class="fld"><small>Data</small><input type="date" name="date" required value="${esc(ev?.date || todayISO())}"></label>
+      <label class="fld"><small>Ora</small><input type="time" name="time" value="${esc(ev?.time || '10:30')}"></label>
     </div>
-    <label>Note<input name="notes" value="${esc(ev?.notes || '')}"></label>
-    <fieldset><legend>Persone richieste per ruolo</legend>${rolesHtml}</fieldset>`,
+    <label class="fld"><small>Note (facoltative)</small><input name="notes" value="${esc(ev?.notes || '')}" placeholder="Es. Santa Cena, battesimi…"></label>
+    <fieldset><legend>Persone richieste per ruolo</legend><div class="pc-needs">${rows || '<small class="muted">Crea prima i ruoli in Gestione.</small>'}</div></fieldset>`,
   async (f) => {
     const newNeeds = {};
     state.roles.forEach((r) => { const n = Number(f.get('need-' + r.id)); if (n > 0) newNeeds[r.id] = n; });
     await api.saveEvent({ id: ev?.id, title: f.get('title'), date: f.get('date'), time: f.get('time'), notes: f.get('notes'), needs: newNeeds });
-  });
+  }, { extra: ev ? '<button type="button" class="btn sm danger pc-left" data-del>Elimina</button>' : '' });
+  const del = $('[data-del]', d);
+  if (del) del.onclick = () => {
+    if (!confirm(`Eliminare "${ev.title}" del ${fmtDate(ev.date)} e tutti i suoi turni?`)) return;
+    d.remove();
+    run(() => api.deleteEvent(ev.id), 'Evento eliminato');
+  };
 }
 
 function userDialog(u = null) {
-  const roles = state.roles.map((r) => `<label class="check"><input type="checkbox" name="role" value="${r.id}" ${(u?.roleIds || []).includes(r.id) ? 'checked' : ''}> ${roleTag(r)}</label>`).join('');
-  const dlg = openDialog(u ? 'Modifica account' : 'Nuovo account', `
-    <label>Nome e cognome<input name="name" required value="${esc(u?.name || '')}"></label>
-    <label>Nome utente<input name="username" required autocapitalize="none" value="${esc(u?.username || '')}"></label>
-    <label>${u ? 'Nuova password (lascia vuoto per non cambiarla)' : 'Password iniziale'}<input name="password" type="text" ${u ? '' : 'required'} minlength="4" autocomplete="off"></label>
-    <fieldset><legend>Ruoli</legend><div class="checks">${roles}</div></fieldset>
-    <label class="check"><input type="checkbox" name="isAdmin" ${u?.isAdmin ? 'checked' : ''}> Amministratore (può gestire tutto)</label>
-    ${u ? `<label class="check"><input type="checkbox" name="active" ${u.active ? 'checked' : ''}> Account attivo</label>` : ''}`,
+  const roles = state.roles.map((r) => `<label class="pc-check"><input type="checkbox" name="role" value="${r.id}" ${(u?.roleIds || []).includes(r.id) ? 'checked' : ''}>${roleTag(r)}</label>`).join('');
+  const d = formDialog(u ? 'Modifica account' : 'Nuovo account', `
+    <label class="fld"><small>Nome e cognome</small><input name="name" required value="${esc(u?.name || '')}"></label>
+    <div class="pc-two">
+      <label class="fld"><small>Nome utente</small><input name="username" required autocapitalize="none" spellcheck="false" value="${esc(u?.username || '')}"></label>
+      <label class="fld"><small>${u ? 'Nuova password (facoltativa)' : 'Password iniziale'}</small><input name="password" type="text" ${u ? '' : 'required'} minlength="4" autocomplete="off"></label>
+    </div>
+    <fieldset><legend>Ruoli</legend><div class="pc-checks">${roles || '<small class="muted">Nessun ruolo creato.</small>'}</div></fieldset>
+    <label class="pc-check"><input type="checkbox" name="isAdmin" ${u?.isAdmin ? 'checked' : ''}>Amministratore (gestisce tutto)</label>
+    ${u ? `<label class="pc-check"><input type="checkbox" name="active" ${u.active ? 'checked' : ''}>Account attivo</label>` : ''}`,
   async (f) => {
     await api.saveUser({
-      id: u?.id, name: f.get('name'), username: f.get('username'),
-      roleIds: f.getAll('role'), isAdmin: f.get('isAdmin') === 'on', active: u ? f.get('active') === 'on' : true,
+      id: u?.id, name: f.get('name'), username: f.get('username'), roleIds: f.getAll('role'),
+      isAdmin: f.get('isAdmin') === 'on', active: u ? f.get('active') === 'on' : true,
     }, f.get('password') || undefined);
-  }, { extra: u && u.id !== state.me.id ? `<button type="button" class="btn ghost danger" data-del-user="${u.id}">Elimina</button>` : '' });
-  const del = $('[data-del-user]', dlg);
-  if (del) del.onclick = async () => {
+    KIT.toast(u ? 'Account aggiornato' : 'Account creato');
+  }, { extra: u && u.id !== state.me.id ? '<button type="button" class="btn sm danger pc-left" data-del>Elimina</button>' : '' });
+  const del = $('[data-del]', d);
+  if (del) del.onclick = () => {
     if (!confirm(`Eliminare l'account di ${u.name}? Verranno tolti anche i suoi turni.`)) return;
-    await run(() => api.deleteUser(u.id));
-    dlg.close();
+    d.remove();
+    run(() => api.deleteUser(u.id), 'Account eliminato');
   };
 }
 
 function roleDialog(r = null) {
-  openDialog(r ? 'Modifica ruolo' : 'Nuovo ruolo', `
-    <label>Nome del ruolo<input name="name" required value="${esc(r?.name || '')}" placeholder="Es. Postazione mixer"></label>
-    <label>Colore<input type="color" name="color" value="${esc(r?.color || '#3b6fd8')}"></label>`,
-  async (f) => { await api.saveRole({ id: r?.id, name: f.get('name'), color: f.get('color') }); });
+  const d = formDialog(r ? 'Modifica ruolo' : 'Nuovo ruolo', `
+    <label class="fld"><small>Nome del ruolo</small><input name="name" required value="${esc(r?.name || '')}" placeholder="Es. Postazione mixer"></label>
+    <label class="fld"><small>Colore</small><input type="color" name="color" value="${esc(r?.color || '#14917f')}"></label>`,
+  async (f) => { await api.saveRole({ id: r?.id, name: f.get('name'), color: f.get('color') }); },
+  { extra: r ? '<button type="button" class="btn sm danger pc-left" data-del>Elimina</button>' : '' });
+  const del = $('[data-del]', d);
+  if (del) del.onclick = () => {
+    if (!confirm(`Eliminare il ruolo "${r.name}"? Verrà tolto da persone, eventi e turni.`)) return;
+    d.remove();
+    run(() => api.deleteRole(r.id), 'Ruolo eliminato');
+  };
 }
 
 /* ---------- Azioni ---------- */
 
-async function run(fn) {
+async function run(fn, okMsg) {
   try {
     await fn();
     await refresh();
+    if (okMsg) KIT.toast(okMsg);
   } catch (ex) {
-    toast(ex.message, true);
+    KIT.toast(ex.message, true);
   }
 }
 
 const ACTIONS = {
-  'set-status': (el) => run(() => api.saveAssignment({ ...state.assignments.find((a) => a.id === el.dataset.id), status: el.dataset.status })),
-  volunteer: (el) => run(() => api.saveAssignment({ eventId: el.dataset.event, roleId: el.dataset.role, userId: state.me.id, status: STATUS.CONFERMATO, presence: '' })),
+  'set-status': (el) => run(() => api.saveAssignment({ ...state.assignments.find((a) => a.id === el.dataset.id), status: el.dataset.status }),
+    el.dataset.status === STATUS.CONFERMATO ? 'Turno confermato, grazie!' : 'Segnato come non disponibile'),
+  volunteer: (el) => run(() => api.saveAssignment({ eventId: el.dataset.event, roleId: el.dataset.role, userId: state.me.id, status: STATUS.CONFERMATO, presence: '' }), 'Grazie! Sei in turno'),
   unassign: (el) => run(() => api.deleteAssignment(el.dataset.id)),
   presence: (el) => {
     const a = state.assignments.find((x) => x.id === el.dataset.id);
     return run(() => api.saveAssignment({ ...a, presence: a.presence === el.dataset.value ? '' : el.dataset.value }));
   },
+  'show-past': (el) => { state.showPast = el.dataset.v === '1'; render(true); },
   'new-event': () => eventDialog(),
   'edit-event': (el) => eventDialog(eventById(el.dataset.id)),
-  'delete-event': (el) => {
-    const ev = eventById(el.dataset.id);
-    if (confirm(`Eliminare "${ev.title}" del ${fmtDate(ev.date)} e tutti i suoi turni?`)) run(() => api.deleteEvent(ev.id));
-  },
   'new-user': () => userDialog(),
   'edit-user': (el) => userDialog(userById(el.dataset.id)),
   'new-role': () => roleDialog(),
   'edit-role': (el) => roleDialog(roleById(el.dataset.id)),
-  'delete-role': (el) => {
-    const r = roleById(el.dataset.id);
-    if (confirm(`Eliminare il ruolo "${r.name}"? Verrà tolto da persone, eventi e turni.`)) run(() => api.deleteRole(r.id));
-  },
-  install: async () => {
-    if (!installPrompt) return;
-    installPrompt.prompt();
-    await installPrompt.userChoice;
-    installPrompt = null;
-    render();
-  },
   'reset-demo': async () => {
-    if (!confirm('Ripristinare i dati di prova? Tutte le modifiche fatte in questo browser andranno perse.')) return;
+    if (!confirm('Ripristinare i dati di prova? Le modifiche fatte in questo browser andranno perse.')) return;
     await api.resetDemo();
     state.me = null;
     renderLogin();
@@ -444,19 +526,20 @@ const ACTIONS = {
 };
 
 document.addEventListener('click', (e) => {
-  const el = e.target.closest('[data-action]');
-  if (!el || el.tagName === 'SELECT' || el.tagName === 'INPUT') return;
-  const fn = ACTIONS[el.dataset.action];
+  if (e.target.closest('.dlg')) return; // le finestre gestiscono i propri clic
+  const nav = e.target.closest('[data-go]');
+  if (nav) { e.preventDefault(); go(nav.dataset.go); return; }
+  const el = e.target.closest('[data-act]');
+  if (!el || el.tagName === 'SELECT') return;
+  const fn = ACTIONS[el.dataset.act];
   if (fn) { e.preventDefault(); fn(el); }
 });
 
 document.addEventListener('change', (e) => {
   const el = e.target;
-  if (el.dataset.action === 'assign' && el.value) {
-    run(() => api.saveAssignment({ eventId: el.dataset.event, roleId: el.dataset.role, userId: el.value, status: STATUS.ASSEGNATO, presence: '' }));
-  } else if (el.dataset.action === 'toggle-past') {
-    state.showPast = el.checked;
-    render();
+  if (el.dataset.act === 'assign' && el.value) {
+    const name = userById(el.value)?.name;
+    run(() => api.saveAssignment({ eventId: el.dataset.event, roleId: el.dataset.role, userId: el.value, status: STATUS.ASSEGNATO, presence: '' }), `${name} assegnato al turno`);
   }
 });
 
@@ -467,31 +550,10 @@ document.addEventListener('submit', async (e) => {
   try {
     await api.changePassword(f.get('old'), f.get('new'));
     e.target.reset();
-    toast('Password aggiornata.');
+    KIT.toast('Password aggiornata');
   } catch (ex) {
-    toast(ex.message, true);
+    KIT.toast(ex.message, true);
   }
 });
-
-function toast(msg, isError = false) {
-  const t = document.createElement('div');
-  t.className = 'toast' + (isError ? ' error' : '');
-  t.textContent = msg;
-  document.body.appendChild(t);
-  setTimeout(() => t.remove(), 3500);
-}
-
-/* ---------- Installazione PWA ---------- */
-
-let installPrompt = null;
-window.addEventListener('beforeinstallprompt', (e) => {
-  e.preventDefault();
-  installPrompt = e;
-  if (state.me && currentRoute() === 'profilo') render();
-});
-
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
-}
 
 start();
