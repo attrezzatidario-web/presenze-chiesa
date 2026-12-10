@@ -75,7 +75,7 @@
 
 /* pulsante profilo con le iniziali */
 .pc-me span { font-weight: 700; font-size: 14px; letter-spacing: .02em; }
-.pc-me.on::before { background: rgba(63, 196, 174, .4); }
+.pc-me.on::before { background: rgba(255, 255, 255, .16); }
 
 /* ---------- Accesso ---------- */
 .pc-login { display: grid; place-items: center; min-height: calc(100svh - 40px); padding: 20px 0; }
@@ -321,8 +321,7 @@ button.row.pc-up { width: 100%; cursor: pointer !important; grid-template-column
   .pc-logo-word { font-size: 19px; }
   .pc-logo::before { display: none; }
   /* sfumatura della testata più corta: scuro in alto, chiaro subito dopo il titolo */
-  .window::before { background: radial-gradient(60% 220px at 95% 0, rgba(63, 196, 174, .18), transparent 75%),
-    linear-gradient(180deg, var(--head-1) 0, var(--head-2) 150px, var(--head-3) 250px, var(--head-4) 330px, #e9e3dc 400px, var(--page) 460px); }
+  .window::before { background: linear-gradient(180deg, var(--head-1) 0, var(--head-2) 150px, var(--head-3) 250px, var(--head-4) 330px, #e9e3dc 400px, var(--page) 460px); }
 
   /* intestazione più bassa: si arriva prima ai contenuti */
   .phead { padding: 10px 2px 12px; }
@@ -408,6 +407,8 @@ button.row.pc-up { width: 100%; cursor: pointer !important; grid-template-column
    il chiaro della pagina sta sulla finestra. Così sopra la testata non c'è nessuno stacco. */
 html, body { background: var(--head-1); }
 .window { background: var(--page); }
+/* testata: scuro pieno e uniforme in alto, senza aloni colorati che creano uno stacco sotto l'ora */
+@media (min-width: 561px) { .window::before { background: linear-gradient(180deg, var(--head-1) 0, var(--head-1) 60px, var(--head-2) 220px, var(--head-3) 380px, var(--head-4) 520px, #e9e3dc 640px, var(--page) 100%); } }
 
 /* salvataggio in corso: piccolo anello accanto al profilo */
 .pc-sync { display: grid; place-items: center; width: 28px; height: 28px; }
