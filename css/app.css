@@ -404,8 +404,10 @@ button.row.pc-up { width: 100%; cursor: pointer !important; grid-template-column
 }
 
 /* bordi fuori pagina (rimbalzo in alto): scuri come la testata, la pagina resta chiara */
-html { background: #1d1714; }
-body { background: var(--page); }
+/* iOS 26 colora la zona dell'ora con lo sfondo del body: il body è scuro come la testata,
+   il chiaro della pagina sta sulla finestra. Così sopra la testata non c'è nessuno stacco. */
+html, body { background: var(--head-1); }
+.window { background: var(--page); }
 
 /* salvataggio in corso: piccolo anello accanto al profilo */
 .pc-sync { display: grid; place-items: center; width: 28px; height: 28px; }
