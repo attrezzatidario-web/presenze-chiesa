@@ -705,7 +705,7 @@ const VIEWS2 = {
     return `
       ${phead('Gestione', 'Persone e ruoli', 'Crea gli account, assegna i ruoli e decidi chi è amministratore')}
       <div class="card rv"><div class="card-h"><h3>Scegli cosa gestire</h3></div>
-        <div class="tiles">
+        <div class="tiles pc-gtiles">
           <button type="button" class="tile go" style="--i:0" data-go="persone"><span class="tile-h"><i></i>Persone</span><span class="tile-n"><b>${state.users.length}</b> account</span><span class="tile-s">${plural(active, 'attivo', 'attivi')} · ${plural(admins, 'amministratore', 'amministratori')}</span><span class="tile-go">›</span></button>
           <button type="button" class="tile info" style="--i:1" data-go="ruoli"><span class="tile-h"><i></i>Ruoli</span><span class="tile-n"><b>${state.roles.length}</b> ${state.roles.length === 1 ? 'ruolo' : 'ruoli'}</span><span class="tile-s">postazioni e servizi</span><span class="tile-go">›</span></button>
           ${noRole ? `<button type="button" class="tile open" style="--i:2" data-go="persone"><span class="tile-h"><i></i>Senza ruolo</span><span class="tile-n"><b>${noRole}</b> ${noRole === 1 ? 'persona' : 'persone'}</span><span class="tile-s">assegna almeno un ruolo</span><span class="tile-go">›</span></button>` : ''}
@@ -742,7 +742,7 @@ const VIEWS2 = {
     const me = state.me;
     return `
       ${phead('Profilo', me.name, me.isAdmin ? 'Amministratore' : 'Il tuo account')}
-      <div class="grid2">
+      <div class="grid2 pc-prof">
         <div class="card rv">
           <div class="pc-me-card"><button type="button" class="pc-av-edit" data-act="edit-avatar" aria-label="Modifica avatar">${avatar(me, 'xl')}<i>${me.avatar ? 'Modifica' : 'Crea'}</i></button>
             <div><h3>${esc(me.name)}</h3><small class="muted">@${esc(me.username || '')}</small><div class="pc-tags">${(me.roleIds || []).map((r) => roleTag(roleById(r))).join('') || '<small class="muted">Nessun ruolo</small>'}</div></div></div>

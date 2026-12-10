@@ -439,6 +439,34 @@ html, body { background: var(--head-1); }
   .kps.pc-k3 .kp b { font-size: 21px; }
 }
 
+/* ---------- Computer: tutto in un contenitore centrato, griglie senza buchi ----------
+   Testata e contenuto condividono la stessa larghezza massima: logo, menu e avatar
+   restano allineati ai bordi delle schede anche su schermi molto larghi. */
+:root { --pc-max: 1280px; }
+@media (min-width: 981px) {
+  .topbar, .main { width: 100%; max-width: var(--pc-max); margin-left: auto; margin-right: auto; }
+  .topbar { padding-top: 10px; }
+  .phead { padding: 26px 2px 20px; }
+  .phead h1 { font-size: clamp(32px, 2.5vw, 44px); letter-spacing: -.035em; }
+}
+/* panoramica: riga 1 prossimo servizio + avvisi, riga 2 tre schede uguali */
+@media (min-width: 561px) {
+  .pc-dash { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
+  .pc-dash > .pc-nx { grid-row: auto; grid-column: 1 / -1; }
+}
+@media (min-width: 1250px) {
+  .pc-dash { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .pc-dash > .card { grid-column: span 4; }
+  .pc-dash > .pc-nx { grid-column: span 7; }
+  .pc-dash > .pc-nx + .card { grid-column: span 5; }
+}
+
+/* profilo: scheda persona a tutta larghezza, sotto password e app affiancate */
+.pc-prof { align-items: stretch; }
+.pc-prof > :first-child { grid-column: 1 / -1; }
+/* gestione: le scelte riempiono la riga in parti uguali */
+@media (min-width: 561px) { .pc-gtiles { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); } .pc-gtiles .tile { min-height: 120px; } }
+
 /* niente barra verde di scorrimento in alto (kit) */
 html::before { content: none !important; animation: none !important; }
 
