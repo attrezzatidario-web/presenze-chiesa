@@ -13,6 +13,37 @@ const main = $('#app');
 
 /* ---------- Avvio ---------- */
 
+/* ---------- App installata su iPhone ----------
+   Alcune versioni di iOS, nelle app aggiunte alla schermata Home, mettono la pagina sotto la barra
+   dell'ora ma la accorciano della stessa altezza: gli elementi «fissi in basso» restano troppo in alto.
+   Qui si misura la differenza e si passa al CSS come --pc-gap, che riporta giù il menu. */
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const screenInfo = { gap: 0, top: 0, bottom: 0 };
+function fitStandalone() {
+  const root = document.documentElement;
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position:fixed;left:0;top:0;visibility:hidden;pointer-events:none;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)';
+  document.body.appendChild(probe);
+  const cs = getComputedStyle(probe);
+  screenInfo.top = parseFloat(cs.paddingTop) || 0;
+  screenInfo.bottom = parseFloat(cs.paddingBottom) || 0;
+  probe.remove();
+  let gap = 0;
+  if (isStandalone() && /iphone|ipad|ipod/i.test(navigator.userAgent + ' ' + navigator.platform)) {
+    const portrait = innerHeight >= innerWidth;
+    const full = portrait ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
+    const diff = Math.round(full - innerHeight);
+    // la pagina parte sotto la barra dell'ora (margine in alto > 0) ma finisce prima del fondo dello schermo
+    if (screenInfo.top > 0 && diff > 8 && diff < 140) gap = diff;
+  }
+  screenInfo.gap = gap;
+  root.style.setProperty('--pc-gap', gap + 'px');
+  root.classList.toggle('pc-gapfix', gap > 0);
+}
+fitStandalone();
+addEventListener('resize', fitStandalone);
+addEventListener('orientationchange', () => setTimeout(fitStandalone, 300));
+
 async function start() {
   const minSplash = new Promise((r) => setTimeout(r, CONFIG.splashMs));
   try {
@@ -385,6 +416,7 @@ const VIEWS = {
         <div class="card rv"><div class="card-h"><h3>App</h3></div>
           <div class="pc-stack">
             <p class="muted small">Per installarla: su iPhone tocca <b>Condividi → Aggiungi alla schermata Home</b>; su Android e computer usa il pulsante <b>Installa</b> in alto o nel menu del browser.</p>
+            <p class="muted small">Schermo ${innerWidth}×${innerHeight} su ${screen.width}×${screen.height} · margini ${Math.round(screenInfo.top)}/${Math.round(screenInfo.bottom)} · correzione ${screenInfo.gap} · ${isStandalone() ? 'app installata' : 'browser'}</p>
             ${api.mode === 'local' ? `<p class="muted small">Modalità demo: i dati restano solo in questo browser.</p>${me.isAdmin ? '<button type="button" class="btn" data-act="reset-demo">Ripristina dati di prova</button>' : ''}` : ''}
             <button type="button" class="btn danger" data-act="logout">Esci</button>
           </div>

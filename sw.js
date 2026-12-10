@@ -2,7 +2,7 @@
    - pagina: prima la rete (versione sempre aggiornata), se manca la linea l'ultima salvata
    - file con ?v=…: dalla memoria; gli altri file: prima la rete, se manca la linea la memoria
    - Google Apps Script (altro dominio): mai in memoria */
-const CACHE = 'presenze-chiesa-v5';
+const CACHE = 'presenze-chiesa-v6';
 const CORE = ['./', 'index.html', 'manifest.webmanifest', 'icone/icona-192.png', 'icone/icona-512.png', 'assets/logo.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(K => Promise.all(K.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
