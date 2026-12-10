@@ -134,7 +134,7 @@ export function createLocalAdapter() {
     async loadAll() {
       const d = db();
       const me = requireUser(d);
-      const users = d.users.map(publicUser).map((u) => (me.isAdmin ? u : { id: u.id, name: u.name, roleIds: u.roleIds, active: u.active }));
+      const users = d.users.map(publicUser).map((u) => (me.isAdmin ? u : { id: u.id, name: u.name, roleIds: u.roleIds, active: u.active, avatar: u.avatar }));
       return { users, roles: d.roles, events: d.events, assignments: d.assignments };
     },
 
@@ -156,6 +156,19 @@ export function createLocalAdapter() {
         u.salt = uid();
         u.passwordHash = await hashPassword(password, u.salt);
       }
+      write(d);
+      return publicUser(u);
+    },
+
+    async saveAvatar(userId, avatar) {
+      const d = db();
+      const me = requireUser(d);
+      const id = userId || me.id;
+      if (id !== me.id && !me.isAdmin) throw new Error('Puoi modificare solo il tuo avatar.');
+      if (!/^[a-z0-9.]{0,160}$/.test(String(avatar || ''))) throw new Error('Avatar non valido.');
+      const u = d.users.find((x) => x.id === id);
+      if (!u) throw new Error('Persona non trovata.');
+      u.avatar = String(avatar || '');
       write(d);
       return publicUser(u);
     },

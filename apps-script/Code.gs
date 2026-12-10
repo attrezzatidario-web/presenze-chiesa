@@ -12,7 +12,7 @@
  */
 
 const TABLES = {
-  Utenti: ['id', 'name', 'username', 'salt', 'passwordHash', 'isAdmin', 'roleIds', 'active'],
+  Utenti: ['id', 'name', 'username', 'salt', 'passwordHash', 'isAdmin', 'roleIds', 'active', 'avatar'],
   Ruoli: ['id', 'name', 'color'],
   Eventi: ['id', 'title', 'date', 'time', 'notes', 'needs'],
   Turni: ['id', 'eventId', 'roleId', 'userId', 'status', 'presence'],
@@ -105,7 +105,7 @@ const ACTIONS = {
     const me = requireUser(token);
     const users = readTable('Utenti').rows.map(function (u) {
       const pu = publicUser(u);
-      return me.isAdmin ? pu : { id: pu.id, name: pu.name, roleIds: pu.roleIds, active: pu.active };
+      return me.isAdmin ? pu : { id: pu.id, name: pu.name, roleIds: pu.roleIds, active: pu.active, avatar: pu.avatar };
     });
     return {
       users: users,
@@ -134,6 +134,22 @@ const ACTIONS = {
     u.active = user.active !== false;
     u.roleIds = user.roleIds || [];
     if (p.password) { u.salt = uid(); u.passwordHash = hash(p.password, u.salt); }
+    upsert('Utenti', 'id', u);
+    return publicUser(u);
+  },
+
+  // avatar: ognuno modifica il proprio, l'amministratore quello di tutti
+  saveAvatar: function (p, token) {
+    const me = requireUser(token);
+    const id = p.userId || me.id;
+    if (id !== me.id && !me.isAdmin) throw new AppError('Puoi modificare solo il tuo avatar.');
+    const avatar = String(p.avatar || '');
+    if (!/^[a-z0-9.]{0,160}$/.test(avatar)) throw new AppError('Avatar non valido.');
+    const u = readTable('Utenti').rows.filter(function (x) { return x.id === id; })[0];
+    if (!u) throw new AppError('Persona non trovata.');
+    const sh = sheet('Utenti');
+    if (sh.getRange(1, TABLES.Utenti.length).getValue() !== 'avatar') sh.getRange(1, 1, 1, TABLES.Utenti.length).setValues([TABLES.Utenti]).setFontWeight('bold');
+    u.avatar = avatar;
     upsert('Utenti', 'id', u);
     return publicUser(u);
   },
@@ -258,7 +274,7 @@ function cleanSessions() {
 }
 
 function publicUser(u) {
-  return { id: u.id, name: u.name, username: u.username, isAdmin: u.isAdmin, roleIds: u.roleIds, active: u.active };
+  return { id: u.id, name: u.name, username: u.username, isAdmin: u.isAdmin, roleIds: u.roleIds, active: u.active, avatar: u.avatar || '' };
 }
 
 /* ---------- Accesso alle schede ---------- */

@@ -2,6 +2,7 @@ import { CONFIG } from './config.js';
 import { createApi } from './data/index.js';
 import { STATUS, PRESENCE, checkAssignment, checkAssignmentDelete } from './data/rules.js';
 import { esc, fmtDate, todayISO, initials } from './util.js';
+import * as AV from './avatar.js';
 
 // Grafica e movimento: kit/kit.js (window.KIT), caricato prima di questo file.
 const KIT = window.KIT;
@@ -10,6 +11,18 @@ const api = createApi();
 const state = { me: null, users: [], roles: [], events: [], assignments: [], calMonth: '', calDay: '' };
 const $ = (sel, root = document) => root.querySelector(sel);
 const main = $('#app');
+
+// avatar della persona (o le iniziali se non l'ha ancora creato)
+function avatar(u, cls = '') {
+  if (u && u.avatar) return `<span class="pc-av has ${cls}">${AV.svg(u.avatar)}</span>`;
+  return `<span class="pc-av ${cls}">${esc(initials(u?.name || '?'))}</span>`;
+}
+function paintMe() {
+  const el = $('#me-ini');
+  if (!el || !state.me) return;
+  el.className = state.me.avatar ? 'pc-me-av' : '';
+  el.innerHTML = state.me.avatar ? AV.svg(state.me.avatar) : esc(initials(state.me.name));
+}
 
 /* ---------- Avvio ----------
    Apertura istantanea: l'app mostra subito gli ultimi dati salvati sul telefono e intanto
@@ -164,6 +177,9 @@ function mutate(local, remote, okMsg) {
     } catch (ex) {
       const old = JSON.parse(snapshot);
       DATA_KEYS.forEach((k, i) => { state[k] = old[i]; });
+      const meRow = state.users.find((u) => u.id === state.me.id);
+      if (meRow) Object.assign(state.me, meRow);
+      paintMe();
       render(true);
       saveCache();
       KIT.toast('Non salvato: ' + ex.message, true);
@@ -219,7 +235,7 @@ function routeFromHash() {
 
 function showApp() {
   $('#topbar').hidden = false;
-  $('#me-ini').textContent = initials(state.me.name);
+  paintMe();
   $('#nav').innerHTML = NAV.filter((n) => !n.admin || state.me.isAdmin)
     .map((n, i) => `<button type="button" class="nav-tab" data-go="${n.id}" style="--i:${i}">${n.id === 'turni' && state.me.isAdmin ? 'Panoramica' : n.label}</button>`).join('');
   current = '';
@@ -494,7 +510,7 @@ function dashboard() {
   const top = counts.filter((x) => x.n).slice(0, 5);
   const maxN = Math.max(1, ...top.map((x) => x.n));
   const quiet = counts.filter((x) => !x.n && (x.u.roleIds || []).length);
-  const peopleHtml = (top.length ? top.map(({ u, n }, i) => `<div class="pc-pp" style="--n:${i}"><span class="pc-av sm">${esc(initials(u.name))}</span><span class="pc-pp-t"><b>${esc(u.name)}</b><span class="pc-pp-bar"><i style="--p:${n / maxN}"></i></span></span><small>${plural(n, 'turno', 'turni')}</small></div>`).join('') : '<p class="muted small">Ancora nessun turno negli ultimi 90 giorni.</p>')
+  const peopleHtml = (top.length ? top.map(({ u, n }, i) => `<div class="pc-pp" style="--n:${i}">${avatar(u, 'sm')}<span class="pc-pp-t"><b>${esc(u.name)}</b><span class="pc-pp-bar"><i style="--p:${n / maxN}"></i></span></span><small>${plural(n, 'turno', 'turni')}</small></div>`).join('') : '<p class="muted small">Ancora nessun turno negli ultimi 90 giorni.</p>')
     + (quiet.length ? `<p class="pc-quiet"><b>Senza turni da 90 giorni:</b> ${quiet.map((x) => esc(x.u.name)).join(', ')}</p>` : '');
 
   const mine = futureAssign.filter((a) => a.userId === me.id).length;
@@ -704,7 +720,7 @@ const VIEWS2 = {
       <nav class="crumbs"><button type="button" data-go="gestione">Gestione</button><i>›</i><b>Persone</b></nav>
       <div class="card rv"><div class="pc-people-grid rows">${users.map((u, n) => `
         <div class="row pc-person pc-tap ${u.active ? '' : 'off'}" style="--n:${n}" data-act="edit-user" data-id="${u.id}">
-          <span class="pc-av">${esc(initials(u.name))}</span>
+          ${avatar(u)}
           <span><b>${esc(u.name)}</b> ${u.isAdmin ? '<span class="chip blue">Admin</span>' : ''} ${u.active ? '' : '<span class="chip">Disattivato</span>'}<br><small>@${esc(u.username)}</small>
             <span class="pc-tags">${(u.roleIds || []).map((r) => roleTag(roleById(r))).join('') || '<small class="muted">Nessun ruolo</small>'}</span></span>
           <button type="button" class="btn sm pc-edit" data-act="edit-user" data-id="${u.id}">Modifica</button><span class="pc-chev">›</span>
@@ -728,7 +744,7 @@ const VIEWS2 = {
       ${phead('Profilo', me.name, me.isAdmin ? 'Amministratore' : 'Il tuo account')}
       <div class="grid2">
         <div class="card rv">
-          <div class="pc-me-card"><span class="pc-av lg">${esc(initials(me.name))}</span>
+          <div class="pc-me-card"><button type="button" class="pc-av-edit" data-act="edit-avatar" aria-label="Modifica avatar">${avatar(me, 'xl')}<i>${me.avatar ? 'Modifica' : 'Crea'}</i></button>
             <div><h3>${esc(me.name)}</h3><small class="muted">@${esc(me.username || '')}</small><div class="pc-tags">${(me.roleIds || []).map((r) => roleTag(roleById(r))).join('') || '<small class="muted">Nessun ruolo</small>'}</div></div></div>
         </div>
         <form class="card rv pc-form" id="pw-form">
@@ -823,7 +839,9 @@ function userDialog(u = null) {
       id: u?.id, name: String(f.get('name') || '').trim(), username: String(f.get('username') || '').trim().toLowerCase(), roleIds: f.getAll('role'),
       isAdmin: f.get('isAdmin') === 'on', active: u ? f.get('active') === 'on' : true,
     }, f.get('password') || undefined);
-  }, { extra: u && u.id !== state.me.id ? '<button type="button" class="btn sm danger pc-left" data-del>Elimina</button>' : '' });
+  }, { extra: (u && u.id !== state.me.id ? '<button type="button" class="btn sm danger pc-left" data-del>Elimina</button>' : '') + (u ? '<button type="button" class="btn sm" data-avatar>Avatar</button>' : '') });
+  const avb = $('[data-avatar]', d);
+  if (avb) avb.onclick = () => { d.remove(); avatarDialog(u); };
   const del = $('[data-del]', d);
   if (del) del.onclick = () => {
     if (!confirm(`Eliminare l'account di ${u.name}? Verranno tolti anche i suoi turni.`)) return;
@@ -930,6 +948,52 @@ function saveRoleOpt(r) {
   }, isNew ? 'Ruolo creato' : 'Ruolo aggiornato');
 }
 
+/* ---------- Editor dell'avatar ---------- */
+
+function saveAvatarOpt(u, code) {
+  mutate(() => {
+    const x = state.users.find((y) => y.id === u.id);
+    if (x) x.avatar = code;
+    if (u.id === state.me.id) state.me.avatar = code;
+    paintMe();
+  }, () => api.saveAvatar(realId(u.id), code), 'Avatar salvato');
+}
+
+function avatarDialog(u) {
+  let a = AV.parse(u.avatar) || AV.random();
+  let tab = 'sk';
+  const d = KIT.dialog(`<div class="box pc-avd">
+    <div class="pc-avd-top"><div class="pc-avd-prev"></div><div><h3>${u.id === state.me.id ? 'Il tuo avatar' : 'Avatar di ' + esc(u.name)}</h3>
+      <p class="muted small">Scegli ogni dettaglio: l'anteprima si aggiorna subito.</p>
+      <button type="button" class="btn sm" data-rand>Casuale</button></div></div>
+    <div class="pc-avd-tabs" role="tablist">${AV.PARTS.map((p) => `<button type="button" role="tab" data-tab="${p.k}">${p.label}</button>`).join('')}</div>
+    <div class="pc-avd-opts"></div>
+    <div class="row-btn">${u.avatar ? '<button type="button" class="btn sm pc-left" data-clear>Usa le iniziali</button>' : ''}<button type="button" class="btn sm" data-x>Annulla</button><button type="button" class="btn sm primary" data-save>Salva</button></div>
+  </div>`, (e, dlg) => {
+    const t = e.target.closest('[data-tab]');
+    if (t) { tab = t.dataset.tab; paint(true); t.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }); return; }
+    const o = e.target.closest('[data-opt]');
+    if (o) { a = { ...a, [tab]: +o.dataset.opt }; paint(false); return; }
+    if (e.target.closest('[data-rand]')) { a = AV.random(); paint(false); return; }
+    if (e.target.closest('[data-clear]')) { dlg.remove(); saveAvatarOpt(u, ''); return; }
+    if (e.target.closest('[data-save]')) { dlg.remove(); saveAvatarOpt(u, AV.stringify(a)); }
+  });
+  const prev = $('.pc-avd-prev', d), opts = $('.pc-avd-opts', d);
+  function paint(newTab) {
+    prev.innerHTML = AV.svg(a);
+    d.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
+    const part = AV.PARTS.find((p) => p.k === tab);
+    if (part.colors) {
+      opts.className = 'pc-avd-opts sw' + (newTab ? ' in' : '');
+      opts.innerHTML = part.colors.map((c, i) => `<button type="button" data-opt="${i}" class="${a[tab] === i ? 'on' : ''}" style="--c:${c}" aria-label="Colore ${i + 1}"></button>`).join('');
+    } else {
+      opts.className = 'pc-avd-opts' + (newTab ? ' in' : '');
+      opts.innerHTML = part.names.map((n, i) => `<button type="button" data-opt="${i}" class="${a[tab] === i ? 'on' : ''}">${AV.svg({ ...a, [tab]: i })}<small>${n}</small></button>`).join('');
+    }
+  }
+  paint(true);
+}
+
 const ACTIONS = {
   'set-status': (el) => saveAssignmentOpt({ id: el.dataset.id, status: el.dataset.status },
     el.dataset.status === STATUS.CONFERMATO ? 'Turno confermato, grazie!' : 'Segnato come non disponibile'),
@@ -963,6 +1027,7 @@ const ACTIONS = {
   'edit-event': (el) => eventDialog(eventById(el.dataset.id)),
   'new-user': () => userDialog(),
   'edit-user': (el) => userDialog(userById(el.dataset.id)),
+  'edit-avatar': () => avatarDialog(state.me),
   'new-role': () => roleDialog(),
   'edit-role': (el) => roleDialog(roleById(el.dataset.id)),
   'reset-demo': async () => {

@@ -438,6 +438,45 @@ html, body { background: var(--head-1); }
   .kps.pc-k3 .kp b { font-size: 21px; }
 }
 
+/* ---------- Avatar ---------- */
+.pc-av.has { background: none; box-shadow: 0 6px 16px -10px rgba(30, 20, 10, .7); overflow: hidden; padding: 0; }
+.pc-av svg, .pc-me-av svg, .pc-avd-prev svg { display: block; width: 100%; height: 100%; }
+.pc-av.xl { width: 84px; height: 84px; font-size: 26px; }
+.pc-me-av { display: block; width: 38px; height: 38px; border-radius: 50%; overflow: hidden; box-shadow: 0 0 0 2px rgba(255, 255, 255, .22); }
+.pc-av-edit { position: relative; display: grid; justify-items: center; gap: 6px; padding: 0; border: 0; background: none; cursor: pointer; font: inherit; }
+.pc-av-edit i { font-style: normal; font-size: 12px; font-weight: 600; color: var(--accent); }
+.pc-av-edit .pc-av { transition: transform .2s var(--e-out); }
+.pc-av-edit:active .pc-av { transform: scale(.96); }
+@media (hover: hover) and (pointer: fine) { .pc-av-edit:hover .pc-av { transform: scale(1.03); } }
+
+.dlg .box.pc-avd { width: min(620px, 96vw); display: grid; gap: 14px; }
+.pc-avd-top { display: flex; align-items: center; gap: 18px; }
+.pc-avd-top h3 { margin: 0 0 4px; }
+.pc-avd-top p { margin: 0 0 10px; }
+.pc-avd-prev { flex: none; width: 116px; height: 116px; border-radius: 50%; overflow: hidden; box-shadow: 0 14px 30px -16px rgba(30, 20, 10, .8), 0 0 0 4px #fff; }
+.pc-avd-tabs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -4px; padding: 2px 4px; }
+.pc-avd-tabs::-webkit-scrollbar { display: none; }
+.pc-avd-tabs button { flex: none; height: 34px; padding: 0 14px; border: 0; border-radius: 999px; background: rgba(60, 40, 20, .06); color: var(--ink-2, #5c5149); font: 600 13px/1 var(--font); cursor: pointer;
+  transition: background-color .18s ease, color .18s ease, transform .1s var(--e-out); }
+.pc-avd-tabs button.on { background: var(--ink, #1d1714); color: #fff; }
+.pc-avd-tabs button:active { transform: scale(.96); }
+.pc-avd-opts { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 10px; min-height: 120px; align-content: start; }
+.pc-avd-opts.in { animation: pcFadeUp .26s var(--e-out); }
+.pc-avd-opts > button { display: grid; justify-items: center; gap: 6px; padding: 8px 4px; border: 0; border-radius: 16px; background: rgba(60, 40, 20, .04); cursor: pointer; font: inherit;
+  box-shadow: inset 0 0 0 1.5px transparent; transition: box-shadow .18s ease, background-color .18s ease, transform .1s var(--e-out); }
+.pc-avd-opts > button svg { width: 64px; height: 64px; border-radius: 50%; }
+.pc-avd-opts > button small { font-size: 11.5px; color: var(--ink-2, #5c5149); text-align: center; line-height: 1.2; }
+.pc-avd-opts > button.on { background: #fff; box-shadow: inset 0 0 0 2px var(--accent); }
+.pc-avd-opts > button:active { transform: scale(.96); }
+.pc-avd-opts.sw { grid-template-columns: repeat(auto-fill, 48px); gap: 12px; min-height: 0; }
+.pc-avd-opts.sw > button { width: 48px; height: 48px; padding: 0; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .1); }
+.pc-avd-opts.sw > button.on { box-shadow: 0 0 0 3px #fff, 0 0 0 5px var(--accent); }
+@media (max-width: 560px) {
+  .pc-avd-prev { width: 92px; height: 92px; }
+  .pc-avd-opts { grid-template-columns: repeat(3, minmax(0, 1fr)); max-height: 42vh; overflow-y: auto; }
+  .pc-avd-opts.sw { grid-template-columns: repeat(auto-fill, 44px); max-height: none; }
+}
+
 /* ---------- Movimento rifinito: curve morbide e precise, niente rimbalzi ----------
    Entrate con --e-out, spostamenti con la curva "cassetto", durate sotto i 350 ms nell'uso quotidiano. */
 :root { --pc-drawer: cubic-bezier(.32, .72, 0, 1); }

@@ -43,6 +43,7 @@ export function createSheetsAdapter(url) {
     loadAll: () => call('loadAll'),
     saveUser: (user, password) => call('saveUser', { user, password }),
     deleteUser: (id) => call('deleteUser', { id }),
+    saveAvatar: (userId, avatar) => call('saveAvatar', { userId, avatar }),
     saveRole: (role) => call('saveRole', { role }),
     deleteRole: (id) => call('deleteRole', { id }),
     saveEvent: (event) => call('saveEvent', { event }),
