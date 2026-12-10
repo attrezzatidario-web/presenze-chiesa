@@ -20,8 +20,8 @@
   <link rel="preload" href="assets/logo-base.png" as="image">
   <link rel="preload" href="kit/font/font-inter-regular.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="preload" href="kit/font/font-inter-semibold.ttf" as="font" type="font/ttf" crossorigin>
-  <link rel="stylesheet" href="kit/kit.css?v=14">
-  <link rel="stylesheet" href="css/app.css?v=14">
+  <link rel="stylesheet" href="kit/kit.css?v=16">
+  <link rel="stylesheet" href="css/app.css?v=16">
 </head>
 <body>
   <!-- Splash: logo della chiesa all'apertura  -->
@@ -78,14 +78,14 @@
       <div class="tools">
         <button type="button" class="tool" id="inst" hidden title="Installa l'app"><svg viewBox="0 0 24 24"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M12 8v6M9.5 11.5 12 14l2.5-2.5"/></svg></button>
         <span class="pc-sync" id="pc-sync" hidden title="Salvataggio sul foglio in corso"><i></i></span>
-        <button type="button" class="tool pc-me" data-go="profilo" title="Profilo"><span id="me-ini"></span></button>
+        <button type="button" class="tool pc-me" data-go="profilo" title="Profilo"><span id="me-ini"></span><span class="pc-me-name" id="me-name"></span></button>
       </div>
     </header>
     <main class="main" id="app"></main>
   </div>
 
   <noscript>Per usare l'app serve JavaScript attivo.</noscript>
-  <script src="kit/kit.js?v=14"></script>
-  <script type="module" src="js/app.js?v=14"></script>
+  <script src="kit/kit.js?v=16"></script>
+  <script type="module" src="js/app.js?v=16"></script>
 </body>
 </html>

@@ -22,6 +22,8 @@ function paintMe() {
   if (!el || !state.me) return;
   el.className = state.me.avatar ? 'pc-me-av' : '';
   el.innerHTML = state.me.avatar ? AV.svg(state.me.avatar) : esc(initials(state.me.name));
+  const nm = $('#me-name');
+  if (nm) nm.innerHTML = `<b>${esc(state.me.name)}</b><small>${state.me.isAdmin ? 'Amministratore' : 'Il mio profilo'}</small>`;
 }
 
 /* ---------- Avvio ----------
@@ -217,10 +219,10 @@ const phead = (eyebrow, title, sub, extra = '') => `<section class="phead"><p cl
 /* ---------- Navigazione ---------- */
 
 const NAV = [
-  { id: 'turni', label: 'Turni' },
-  { id: 'calendario', label: 'Calendario' },
-  { id: 'presenze', label: 'Presenze', admin: true },
-  { id: 'gestione', label: 'Gestione', admin: true },
+  { id: 'turni', label: 'Turni', icon: '<rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/>' },
+  { id: 'calendario', label: 'Calendario', icon: '<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>' },
+  { id: 'presenze', label: 'Presenze', admin: true, icon: '<circle cx="12" cy="12" r="8.5"/><path d="m8.5 12.2 2.4 2.4 4.6-4.8"/>' },
+  { id: 'gestione', label: 'Gestione', admin: true, icon: '<circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19c.6-3.3 2.8-5 5.5-5s4.9 1.7 5.5 5"/><circle cx="16.8" cy="9.5" r="2.5"/><path d="M15.6 14.2c2.6-.3 4.4 1.2 4.9 4.3"/>' },
 ];
 const ORDER = ['turni', 'miei', 'calendario', 'presenze', 'gestione', 'persone', 'ruoli', 'profilo'];
 const ADMIN_ONLY = ['presenze', 'gestione', 'persone', 'ruoli'];
@@ -237,7 +239,7 @@ function showApp() {
   $('#topbar').hidden = false;
   paintMe();
   $('#nav').innerHTML = NAV.filter((n) => !n.admin || state.me.isAdmin)
-    .map((n, i) => `<button type="button" class="nav-tab" data-go="${n.id}" style="--i:${i}">${n.id === 'turni' && state.me.isAdmin ? 'Panoramica' : n.label}</button>`).join('');
+    .map((n, i) => `<button type="button" class="nav-tab" data-go="${n.id}" style="--i:${i}"><svg class="pc-ni" viewBox="0 0 24 24" aria-hidden="true">${n.icon}</svg><span>${n.id === 'turni' && state.me.isAdmin ? 'Panoramica' : n.label}</span></button>`).join('');
   current = '';
   render();
 }
