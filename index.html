@@ -20,8 +20,8 @@
   <link rel="preload" href="assets/logo-base.png" as="image">
   <link rel="preload" href="kit/font/font-inter-regular.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="preload" href="kit/font/font-inter-semibold.ttf" as="font" type="font/ttf" crossorigin>
-  <link rel="stylesheet" href="kit/kit.css?v=12">
-  <link rel="stylesheet" href="css/app.css?v=12">
+  <link rel="stylesheet" href="kit/kit.css?v=13">
+  <link rel="stylesheet" href="css/app.css?v=13">
 </head>
 <body>
   <!-- Splash: logo della chiesa all'apertura  -->
@@ -58,8 +58,21 @@
   <div class="window">
     <header class="topbar" id="topbar" hidden>
       <a class="brand" href="#/turni" aria-label="I miei turni">
-        <span class="pc-logo"><span class="pc-logo-sym"><img src="assets/logo.png" alt=""><i class="pc-glint"></i></span><span class="pc-logo-word">Presenze</span></span>
-        <span class="brand-t">Chiesa<small>turni e servizi</small></span>
+        <span class="pc-logo"><svg class="pc-hmark" viewBox="0 18 512 460" aria-hidden="true">
+          <defs>
+            <mask id="pcHRing" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><circle class="pc-h-draw" cx="0" cy="0" r="149" pathLength="1" transform="translate(255.5 195) scale(1 .94) rotate(-100)" /></mask>
+            <mask id="pcHLogo" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><image href="assets/logo.png" width="512" height="512" /></mask>
+            <radialGradient id="pcHGlow"><stop offset="0" stop-color="#ffe2b8" stop-opacity=".5" /><stop offset=".5" stop-color="#ffb867" stop-opacity=".14" /><stop offset="1" stop-color="#ffb867" stop-opacity="0" /></radialGradient>
+            <linearGradient id="pcHSheen" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0" /><stop offset=".5" stop-color="#fff" stop-opacity=".9" /><stop offset="1" stop-color="#fff" stop-opacity="0" /></linearGradient>
+          </defs>
+          <ellipse class="pc-h-glow" cx="254" cy="205" rx="118" ry="118" fill="url(#pcHGlow)" />
+          <image class="pc-h-ring" href="assets/logo-ring.png" width="512" height="512" mask="url(#pcHRing)" />
+          <image class="pc-h-pl" href="assets/logo-pl.png" width="512" height="512" />
+          <image class="pc-h-pr" href="assets/logo-pr.png" width="512" height="512" />
+          <image class="pc-h-base" href="assets/logo-base.png" width="512" height="512" />
+          <image class="pc-h-flame" href="assets/logo-flame.png" width="512" height="512" />
+          <g mask="url(#pcHLogo)"><rect class="pc-h-sheen" x="-200" y="0" width="180" height="512" fill="url(#pcHSheen)" /></g>
+        </svg></span>
       </a>
       <nav class="nav" id="nav" aria-label="Sezioni"></nav>
       <div class="tools">
@@ -72,7 +85,7 @@
   </div>
 
   <noscript>Per usare l'app serve JavaScript attivo.</noscript>
-  <script src="kit/kit.js?v=12"></script>
-  <script type="module" src="js/app.js?v=12"></script>
+  <script src="kit/kit.js?v=13"></script>
+  <script type="module" src="js/app.js?v=13"></script>
 </body>
 </html>

@@ -56,22 +56,26 @@
 @keyframes pcFadeUp { to { opacity: 1; transform: none; } }
 @keyframes pcBloom { to { opacity: 1; transform: none; } }
 
-/* ---------- Logo nella testata (entrata come nel kit, §7) ---------- */
-.pc-logo { position: relative; display: flex; align-items: center; gap: 10px; height: 44px; isolation: isolate; color: #fff; }
-.pc-logo::before { content: ''; position: absolute; z-index: -1; left: -14px; right: -10px; top: 2px; bottom: 2px; border-radius: 999px;
-  background: radial-gradient(60% 90% at 40% 50%, color-mix(in srgb, var(--brand) 12%, transparent), transparent 70%); animation: fadeIn 1.6s ease .9s backwards; }
-.pc-logo-sym { position: relative; display: block; line-height: 0; animation: pcSymIn .9s var(--e-out) .1s backwards; }
-@keyframes pcSymIn { from { opacity: 0; transform: translate3d(0, 6px, 0) scale(.86); } }
-.pc-logo-sym img { width: 42px; height: 42px; }
-.pc-glint { position: absolute; inset: 0; pointer-events: none; overflow: hidden; -webkit-mask: url(../assets/logo.png) center / 100% 100% no-repeat; mask: url(../assets/logo.png) center / 100% 100% no-repeat; }
-.pc-glint::before { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 60%; background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .8), transparent);
-  transform: translate3d(-130%, 0, 0) skewX(-12deg); animation: pcSheen 9s cubic-bezier(.45, 0, .2, 1) 2s infinite; }
-.pc-logo-word { font-weight: 800; font-size: 22px; letter-spacing: -.03em; animation: pcReveal .95s cubic-bezier(.65, 0, .25, 1) .55s backwards; }
-.brand:hover .pc-glint::before { animation: pcSheenH .9s cubic-bezier(.45, 0, .2, 1); }
-.brand:active .pc-logo { transform: scale(.97); transition: transform .1s; }
-@keyframes pcReveal { from { clip-path: inset(0 100% 0 0); transform: translate3d(-6px, 0, 0); } to { clip-path: inset(0 0 0 0); transform: none; } }
-@keyframes pcSheen { 0% { transform: translate3d(-130%, 0, 0) skewX(-12deg); } 14%, 100% { transform: translate3d(330%, 0, 0) skewX(-12deg); } }
-@keyframes pcSheenH { from { transform: translate3d(-130%, 0, 0) skewX(-12deg); } to { transform: translate3d(330%, 0, 0) skewX(-12deg); } }
+/* ---------- Logo nella testata: solo il simbolo, che si compone all'apertura ----------
+   Anello tracciato, libro che si apre, fiamma che si accende; poi la fiamma respira appena
+   e un riflesso attraversa il logo ogni tanto. Solo transform, opacity e il tratto della maschera. */
+.brand { gap: 0; }
+.pc-logo { position: relative; display: block; line-height: 0; isolation: isolate; }
+.pc-hmark { display: block; width: 62px; height: auto; overflow: visible; }
+.pc-hmark image, .pc-hmark g, .pc-hmark ellipse, .pc-hmark rect { transform-box: view-box; }
+.pc-h-draw { fill: none; stroke: #fff; stroke-width: 74; stroke-dasharray: 1 1; stroke-dashoffset: 1; animation: pcDraw .95s cubic-bezier(.65, 0, .35, 1) .15s forwards; }
+.pc-h-pl, .pc-h-pr, .pc-h-base, .pc-h-flame, .pc-h-glow { opacity: 0; }
+.pc-h-pl, .pc-h-pr { transform-origin: 246px 429px; transform: translate(0, 10px) scale(.18, .7); animation: pcPage .8s var(--e-out) .5s forwards; }
+.pc-h-pr { animation-delay: .57s; }
+.pc-h-base { transform-origin: 256px 444px; transform: scale(.05, 1); animation: pcPage .75s var(--e-out) .45s forwards; }
+.pc-h-flame { transform-origin: 254px 297px; transform: translate(0, 26px) scale(.6); animation: pcFlame .85s var(--e-out) .8s forwards, pcBreath 4.8s ease-in-out 1.8s infinite; }
+.pc-h-glow { transform-origin: 254px 205px; transform: scale(.4); animation: pcGlow 1.3s var(--e-out) .82s forwards, pcGlowIdle 4.8s ease-in-out 2.2s infinite; }
+.pc-h-sheen { transform: translate(0, 0) skewX(-14deg); animation: pcHSheen 9s cubic-bezier(.45, 0, .2, 1) 1.35s infinite; }
+@keyframes pcBreath { 0%, 100% { opacity: 1; transform: none; } 50% { opacity: 1; transform: scale(1.015, 1.035); } }
+@keyframes pcGlowIdle { 0%, 100% { opacity: .55; transform: none; } 50% { opacity: .8; transform: scale(1.06); } }
+@keyframes pcHSheen { 0% { transform: translate(0, 0) skewX(-14deg); } 11%, 100% { transform: translate(760px, 0) skewX(-14deg); } }
+.brand:active .pc-logo { transform: scale(.96); transition: transform .1s var(--e-out); }
+.pc-logo { transition: transform .2s var(--e-out); }
 
 /* pulsante profilo con le iniziali */
 .pc-me span { font-weight: 700; font-size: 14px; letter-spacing: .02em; }
@@ -316,10 +320,7 @@ button.row.pc-up { width: 100%; cursor: pointer !important; grid-template-column
   .topbar { grid-template-columns: minmax(0, 1fr) auto; min-height: 48px; padding: 2px 2px 0; }
   .tools { justify-self: end; }
   .tool { width: 40px; height: 40px; }
-  .pc-logo { height: 40px; gap: 9px; }
-  .pc-logo-sym img { width: 34px; height: 34px; }
-  .pc-logo-word { font-size: 19px; }
-  .pc-logo::before { display: none; }
+  .pc-hmark { width: 48px; }
   /* sfumatura della testata più corta: scuro in alto, chiaro subito dopo il titolo */
   .window::before { background: linear-gradient(180deg, var(--head-1) 0, var(--head-2) 150px, var(--head-3) 250px, var(--head-4) 330px, #e9e3dc 400px, var(--page) 460px); }
 
@@ -438,6 +439,9 @@ html, body { background: var(--head-1); }
   .kps.pc-k3 .kp b { font-size: 21px; }
 }
 
+/* niente barra verde di scorrimento in alto (kit) */
+html::before { content: none !important; animation: none !important; }
+
 /* ---------- Avatar ---------- */
 .pc-av.has { background: none; box-shadow: 0 6px 16px -10px rgba(30, 20, 10, .7); overflow: hidden; padding: 0; }
 .pc-av svg, .pc-me-av svg, .pc-avd-prev svg { display: block; width: 100%; height: 100%; }
@@ -514,9 +518,10 @@ html, body { background: var(--head-1); }
 .pc-still .rv, .pc-still .row, .pc-still .word, .pc-still .tile, .pc-still .tbl tbody tr, .pc-still .kp-viz i { animation: none !important; opacity: 1 !important; }
 
 @media (prefers-reduced-motion: reduce) {
-  .pc-splash *, .pc-sp-bloom, .pc-logo-sym, .pc-logo-word, .pc-logo::before { animation: none !important; }
+  .pc-splash *, .pc-sp-bloom, .pc-hmark * { animation: none !important; }
+  .pc-h-draw { stroke-dashoffset: 0; }
+  .pc-h-pl, .pc-h-pr, .pc-h-base, .pc-h-flame { opacity: 1; transform: none; } .pc-h-glow { opacity: .55; transform: none; } .pc-h-sheen { opacity: 0; }
   .pc-ring-draw { stroke-dashoffset: 0; }
   .pc-l-pl, .pc-l-pr, .pc-l-base, .pc-l-flame, .pc-sp-word span, .pc-sp-line, .pc-splash small { opacity: 1; transform: none; }
   .pc-l-spark, .pc-l-sheen { opacity: 0; } .pc-l-glow { opacity: .55; transform: none; }
-  .pc-glint::before { animation: none; }
 }
