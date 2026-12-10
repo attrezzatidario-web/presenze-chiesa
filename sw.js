@@ -1,8 +1,8 @@
 /* Service worker (modello del kit grafico): rende l'app installabile, la apre subito e anche senza linea.
    - pagina: prima la rete (versione sempre aggiornata), se manca la linea l'ultima salvata
-   - file con ?v=…: dalla memoria; gli altri file: memoria + aggiornamento in sottofondo
+   - file con ?v=…: dalla memoria; gli altri file: prima la rete, se manca la linea la memoria
    - Google Apps Script (altro dominio): mai in memoria */
-const CACHE = 'presenze-chiesa-v3';
+const CACHE = 'presenze-chiesa-v4';
 const CORE = ['./', 'index.html', 'manifest.webmanifest', 'icone/icona-192.png', 'icone/icona-512.png', 'assets/logo.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(K => Promise.all(K.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
@@ -21,7 +21,8 @@ self.addEventListener('fetch', e => {
   e.respondWith((async () => {
     const c = await caches.open(CACHE), hit = await c.match(r);
     const net = fetch(r).then(n => { if (n.ok) { c.put(r, n.clone()); tooOld(); } return n; });
-    if (hit) { if (!versioned) e.waitUntil(net.catch(() => { })); return hit; }
-    try { return await net; } catch { return Response.error(); }
+    if (hit && versioned) return hit;
+    // file senza versione (es. js/config.js): prima la rete, così le modifiche arrivano subito
+    try { return await net; } catch { return hit || Response.error(); }
   })());
 });
