@@ -588,3 +588,73 @@ html::before { content: none !important; animation: none !important; }
   .pc-l-pl, .pc-l-pr, .pc-l-base, .pc-l-flame, .pc-sp-word span, .pc-sp-line, .pc-splash small { opacity: 1; transform: none; }
   .pc-l-spark, .pc-l-sheen { opacity: 0; } .pc-l-glow { opacity: .55; transform: none; }
 }
+
+/* =====================================================================
+   v18: font più leggeri, testo grande, coda senza linea, nuove funzioni, stampa
+   ===================================================================== */
+
+/* stessi caratteri Inter in formato WOFF2 (circa 100 KB in meno): sostituiscono quelli del kit */
+@font-face { font-family: 'Inter'; src: url(../assets/font/inter-regular.woff2) format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Inter'; src: url(../assets/font/inter-semibold.woff2) format('woff2'); font-weight: 500 600; font-display: swap; }
+@font-face { font-family: 'Inter'; src: url(../assets/font/inter-bold.woff2) format('woff2'); font-weight: 700 800; font-display: swap; }
+
+/* i pulsanti rispondono subito anche a tocchi ravvicinati */
+button, select, label, [data-act], [data-go] { touch-action: manipulation; }
+
+/* testo più grande (Profilo > App): ingrandisce il contenuto, non la barra del menu */
+html.pc-big .main, html.pc-big .dlg > * { zoom: 1.14; }
+
+/* salvataggio in attesa di linea: anello fermo e tratteggiato */
+.pc-sync.wait i { animation: none; border-style: dashed; border-color: rgba(255, 255, 255, .55); }
+
+/* finestra di conferma */
+.dlg .box.pc-ask { width: min(440px, 96vw); }
+.pc-ask p { margin: 0; font-size: 15.5px; line-height: 1.45; }
+
+/* date in cui non ci sono */
+.pc-away { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.pc-away > span { display: grid; gap: 2px; }
+.pc-away small { color: var(--muted); }
+.pc-away-f { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; align-items: end; }
+.pc-away-f .pc-away-n { grid-column: 1 / -1; }
+.pc-away-f .btn { grid-column: 1 / -1; justify-self: start; }
+@media (min-width: 1000px) {
+  .pc-away-f { grid-template-columns: 1fr 1fr 1.4fr auto; }
+  .pc-away-f .pc-away-n, .pc-away-f .btn { grid-column: auto; }
+}
+
+/* condividi il mese */
+.pc-share-t { margin: 0; max-height: 46vh; overflow: auto; padding: 14px; border-radius: 14px; background: #f1ebe3; font: 13px/1.5 Inter, system-ui, sans-serif; white-space: pre-wrap; user-select: text; -webkit-user-select: text; }
+
+/* proposta automatica */
+.dlg .box.pc-prop { width: min(620px, 96vw); }
+.pc-prop-l { display: grid; gap: 12px; margin-top: 12px; }
+.pc-prop-ev { display: grid; gap: 6px; padding: 12px 14px; border-radius: 14px; background: #f1ebe3; }
+.pc-prop-ev .pc-check { gap: 8px; }
+
+/* interruttore testo grande */
+.pc-switch { font-weight: 600; }
+
+/* calendario su computer: titoli su due righe invece di tagliati */
+@media (min-width: 1000px) {
+  .pc-cal-ev { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; text-align: center; }
+}
+
+/* righe aperte con la tastiera */
+.pc-tap:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* stampa del mese */
+#pc-print { display: none; }
+@media print {
+  @page { margin: 14mm; }
+  html, body { background: #fff !important; }
+  body > *:not(#pc-print) { display: none !important; }
+  #pc-print { display: block; color: #111; font: 11pt/1.4 Inter, system-ui, sans-serif; }
+  #pc-print h1 { font-size: 18pt; margin: 0 0 10pt; }
+  #pc-print table { width: 100%; border-collapse: collapse; }
+  #pc-print th, #pc-print td { text-align: left; vertical-align: top; padding: 6pt 8pt; border-bottom: 1px solid #ccc; }
+  #pc-print th { font-size: 9pt; text-transform: uppercase; letter-spacing: .04em; color: #555; }
+  #pc-print tr { break-inside: avoid; }
+  #pc-print em { color: #b3261e; font-style: normal; font-weight: 600; }
+  .pc-print-f { margin-top: 12pt; font-size: 9pt; color: #666; }
+}

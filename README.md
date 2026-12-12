@@ -11,7 +11,15 @@ postazione mixer, video, proiezione testi, accoglienza e qualsiasi altro ruolo.
 - **Calendario**: eventi (es. culto domenicale) con il numero di persone richieste per ogni ruolo. L'amministratore assegna le persone.
 - **Presenze** (admin): segna chi era presente o assente e vede il riepilogo per persona.
 - **Persone** e **Ruoli** (admin): crea, modifica, disattiva.
-- **Installabile** su telefono e PC, funziona anche offline per l'apertura.
+- **Eventi ripetuti**: crea in un colpo tutte le domeniche fino a una data.
+- **Proposta automatica** dei turni del mese, ruotando le persone in modo equo e saltando chi non c'è.
+- **Quando non ci sono**: ognuno segna ferie e giorni liberi; l'amministratore li vede quando assegna.
+- **Condividi o stampa** il programma del mese (WhatsApp, copia, PDF).
+- **Calendario del telefono**: i propri turni in un file .ics.
+- **Email**: promemoria il giorno prima del turno e richiesta di sostituzione a chi ha lo stesso ruolo.
+- **Sicurezza**: blocco di 15 minuti dopo 5 password sbagliate, password di almeno 8 caratteri, cambio obbligatorio al primo accesso.
+- **Senza linea**: le modifiche restano in coda sul telefono e partono quando torna la linea.
+- **Installabile** su telefono e PC, si apre anche senza linea.
 
 ## Provarla subito
 
@@ -19,6 +27,8 @@ Di base l'app è in **modalità demo** (`backend: 'local'` in `js/config.js`): i
 
 - Amministratore: `admin` / `admin`
 - Utenti di prova: `marco`, `giulia`, `luca`, `sara` con password `demo`
+
+Al primo accesso l'app chiede una password nuova di almeno 8 caratteri.
 
 Per aprirla sul computer serve un piccolo server locale (i service worker non funzionano aprendo il file):
 
@@ -37,12 +47,19 @@ Per installarla serve HTTPS, che questi servizi danno già.
 
 1. Crea un foglio Google vuoto e apri **Estensioni > Apps Script**.
 2. Incolla il contenuto di [`apps-script/Code.gs`](apps-script/Code.gs) e salva.
-3. Dal menu delle funzioni scegli `setup` ed eseguila (autorizza l'accesso al foglio). Crea le schede
-   `Utenti`, `Ruoli`, `Eventi`, `Turni`, `Sessioni` e l'account `admin` / `admin`.
+3. Dal menu delle funzioni scegli `setup` ed eseguila (autorizza l'accesso al foglio e l'invio di email). Crea le schede
+   `Utenti`, `Ruoli`, `Eventi`, `Turni`, `Sessioni`, `Assenze`, l'account `admin` / `admin` e il promemoria
+   giornaliero delle 18.
 4. **Esegui il deployment > Nuovo deployment > Applicazione web**, con "Esegui come: Me" e
    "Chi ha accesso: Chiunque". Copia l'URL che finisce con `/exec`.
 5. In `js/config.js` imposta `backend: 'sheets'` e `sheetsUrl: '<URL copiato>'`.
-6. Accedi con `admin` / `admin` e cambia subito la password dal **Profilo**.
+6. Accedi con `admin` / `admin`: l'app chiede subito una password nuova.
+
+### Aggiornare lo script
+
+Ogni volta che cambia `apps-script/Code.gs`: incollalo di nuovo al posto del vecchio, salva, esegui `setup`
+una volta, poi **Esegui il deployment > Gestisci deployment > Modifica (matita) > Versione: Nuova versione >
+Esegui il deployment**. L'URL resta lo stesso.
 
 Le password nel foglio sono salvate solo come impronta (hash con sale), mai in chiaro.
 Non condividere il foglio con chi non deve vedere i dati.
@@ -69,10 +86,6 @@ icone/                  icone dell'app installabile
 
 Per cambiare database in futuro basta scrivere un nuovo adattatore in `js/data/`
 con gli stessi metodi di `local.js` e sceglierlo in `js/data/index.js`.
-
-## Da completare
-
-- Collegare Google Sheets (vedi sopra).
 
 ## Grafica
 

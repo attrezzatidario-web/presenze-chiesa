@@ -1,14 +1,14 @@
 import { CONFIG } from './config.js';
 import { createApi } from './data/index.js';
-import { STATUS, PRESENCE, checkAssignment, checkAssignmentDelete } from './data/rules.js';
-import { esc, fmtDate, todayISO, initials } from './util.js';
+import { STATUS, PRESENCE, MIN_PASSWORD, checkAssignment, checkAssignmentDelete } from './data/rules.js';
+import { esc, fmtDate, todayISO, initials, uid } from './util.js';
 import * as AV from './avatar.js';
 
 // Grafica e movimento: kit/kit.js (window.KIT), caricato prima di questo file.
 const KIT = window.KIT;
 const { words, bars, segs } = KIT;
 const api = createApi();
-const state = { me: null, users: [], roles: [], events: [], assignments: [], calMonth: '', calDay: '' };
+const state = { me: null, users: [], roles: [], events: [], assignments: [], away: [], stamp: '', full: false, calMonth: '', calDay: '' };
 const $ = (sel, root = document) => root.querySelector(sel);
 const main = $('#app');
 
@@ -30,53 +30,60 @@ function paintMe() {
    Apertura istantanea: l'app mostra subito gli ultimi dati salvati sul telefono e intanto
    li aggiorna dal foglio Google in sottofondo. */
 
-const CACHE_KEY = 'presenze.cache.v1';
-const DATA_KEYS = ['users', 'roles', 'events', 'assignments'];
-const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const CACHE_KEY = 'presenze.cache.v2';
+const QUEUE_KEY = 'presenze.queue.v2';
+const BIG_KEY = 'presenze.big';
+const DATA_KEYS = ['users', 'roles', 'events', 'assignments', 'away'];
 
 function saveCache() {
   if (!state.me) return;
   try {
-    const data = { me: state.me, at: Date.now() };
+    const data = { me: state.me, at: Date.now(), stamp: state.stamp, full: state.full };
     DATA_KEYS.forEach((k) => { data[k] = state[k]; });
     localStorage.setItem(CACHE_KEY, JSON.stringify(data));
   } catch { /* memoria piena: si va avanti senza */ }
 }
-function readCache() {
-  try { return JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); } catch { return null; }
+function readJSON(key, fallback) {
+  try { return JSON.parse(localStorage.getItem(key) || 'null') ?? fallback; } catch { return fallback; }
 }
-const clearCache = () => localStorage.removeItem(CACHE_KEY);
+const clearCache = () => { localStorage.removeItem(CACHE_KEY); localStorage.removeItem('presenze.cache.v1'); };
 
 async function start() {
-  const cached = readCache();
+  document.documentElement.classList.toggle('pc-big', localStorage.getItem(BIG_KEY) === '1');
+  // subito, prima dello splash: il service worker si registra all'evento «load» della pagina
+  KIT.pwa({ name: 'Presenze', icon: 'icone/icona-192.png' });
+  KIT.spotlight();
+  // niente zoom con due dita, ma i pulsanti rispondono anche ai tocchi veloci
+  KIT.noZoom('.it2, [data-zoom], button, select, [data-act], [data-go], [data-opt], [data-step], label');
+  const cached = readJSON(CACHE_KEY, null);
   await api.init().catch(() => {});
   if (cached?.me) {
     // dati salvati: si apre subito, poi si aggiornano
     DATA_KEYS.forEach((k) => { state[k] = cached[k] || []; });
     state.me = cached.me;
+    state.stamp = cached.stamp || '';
+    state.full = !!cached.full;
     await splashDone();
     hideSplash();   // lo splash si dissolve mentre l'app entra sotto
-    showApp();
-    sync();
+    enter();
+    if (pending.length) runQueue(); else sync();
   } else {
     const minSplash = splashDone();
     try {
       state.me = await api.me();
-      if (state.me) await refresh(false);
+      if (state.me && !state.me.mustChange) await refresh(false);
     } catch (err) {
       state.me = null;
       KIT.toast(err.message, true);
     }
     await minSplash;
     hideSplash();
-    state.me ? showApp() : renderLogin();
+    state.me ? enter() : renderLogin();
   }
-  KIT.spotlight();
-  KIT.noZoom();
-  KIT.pwa({ name: 'Presenze', icon: 'icone/icona-192.png' });
-  KIT.autoUpdate('app.js');
+  watchUpdates();
   // aggiornamento automatico: quando si torna sull'app e ogni minuto mentre è aperta
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { runQueue(); sync(); } });
+  addEventListener('online', () => { runQueue(); sync(); });
   setInterval(() => { if (!document.hidden) sync(); }, 60000);
 }
 
@@ -98,29 +105,39 @@ function hideSplash() {
 }
 
 async function refresh(draw = true) {
-  const data = await api.loadAll();
+  const data = await api.loadAll({ since: state.stamp, full: state.full });
+  if (data.same) return; // niente di nuovo sul foglio
   const before = JSON.stringify(DATA_KEYS.map((k) => state[k]));
   DATA_KEYS.forEach((k) => { state[k] = data[k] || []; });
+  state.stamp = data.stamp || '';
   const fresh = state.users.find((u) => u.id === state.me.id);
+  const wasMust = state.me.mustChange;
   if (fresh) state.me = { ...state.me, ...fresh };
   saveCache();
-  if (draw && before !== JSON.stringify(DATA_KEYS.map((k) => state[k]))) render(true);
+  if (!draw) return;
+  if (wasMust !== state.me.mustChange) { enter(); return; }
+  if (before !== JSON.stringify(DATA_KEYS.map((k) => state[k]))) render(true);
+}
+
+function sessionLost(err) {
+  clearCache();
+  pending = [];
+  saveQueue();
+  state.me = null;
+  KIT.toast(err.message, true);
+  renderLogin();
 }
 
 // aggiornamento in sottofondo (mai mentre ci sono salvataggi in corso)
 let syncing = false;
 async function sync() {
-  if (!state.me || syncing || queueLen) return;
+  if (!state.me || state.me.mustChange || syncing || pending.length) return;
   syncing = true;
   try {
     await refresh(true);
   } catch (err) {
-    if (/sessione|accedi|account non attivo/i.test(err.message)) {
-      clearCache();
-      state.me = null;
-      KIT.toast(err.message, true);
-      renderLogin();
-    }
+    if (err.code === 'AUTH' || /sessione|account non attivo/i.test(err.message)) sessionLost(err);
+    else if (err.code === 'MUST') { state.me.mustChange = true; saveCache(); enter(); }
     // senza linea: si resta sui dati salvati
   } finally {
     syncing = false;
@@ -128,67 +145,132 @@ async function sync() {
 }
 
 /* ---------- Salvataggi in sottofondo ----------
-   Ogni modifica cambia subito lo schermo; il foglio Google viene aggiornato dopo, in ordine.
-   Se il salvataggio non riesce, lo schermo torna com'era e compare un avviso. */
+   Ogni modifica cambia subito lo schermo e finisce in una coda salvata sul telefono.
+   La coda si invia al foglio Google in ordine; senza linea aspetta e riprova da sola,
+   anche dopo aver chiuso l'app. Gli id dei nuovi elementi li crea l'app, così un nuovo
+   tentativo non crea doppioni. Se il foglio rifiuta una modifica compare un avviso e
+   lo schermo si riallinea con i dati veri. */
 
-let queue = Promise.resolve();
-let queueLen = 0;
-const idMap = {};                       // id provvisori → id veri dati dal foglio
-const realId = (id) => idMap[id] || id;
-const tmpId = () => 'tmp-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+let pending = readJSON(QUEUE_KEY, []);
+let queueRunning = false;
+let waitingNet = false;
+let retryTimer = 0;
+
+function saveQueue() {
+  // le modifiche con una password restano solo in memoria, mai salvate sul telefono
+  try { localStorage.setItem(QUEUE_KEY, JSON.stringify(pending.filter((o) => !o.mem))); } catch { /* memoria piena */ }
+}
 
 function setSaving() {
   const el = $('#pc-sync');
-  if (el) el.hidden = queueLen === 0;
-}
-
-function replaceId(tmp, real) {
-  if (!real || tmp === real) return;
-  idMap[tmp] = real;
-  DATA_KEYS.forEach((k) => state[k].forEach((x) => {
-    if (x.id === tmp) x.id = real;
-    if (x.eventId === tmp) x.eventId = real;
-    if (x.userId === tmp) x.userId = real;
-    if (x.roleId === tmp) x.roleId = real;
-    if (Array.isArray(x.roleIds)) x.roleIds = x.roleIds.map((r) => (r === tmp ? real : r));
-    if (x.needs && tmp in x.needs) { x.needs[real] = x.needs[tmp]; delete x.needs[tmp]; }
-  }));
+  if (!el) return;
+  el.hidden = !pending.length;
+  el.classList.toggle('wait', waitingNet);
+  el.title = waitingNet ? `${pending.length === 1 ? '1 modifica' : pending.length + ' modifiche'} in attesa di linea` : 'Salvataggio sul foglio in corso';
 }
 
 /**
  * local(): cambia lo stato subito (può lanciare un errore: allora non succede nulla).
- * remote(): salva sul foglio; se restituisce { tmp, id } l'id provvisorio viene sostituito.
+ * op: { a: azione del foglio, p: dati } da inviare in sottofondo.
  */
-function mutate(local, remote, okMsg) {
-  const snapshot = JSON.stringify(DATA_KEYS.map((k) => state[k]));
+function mutate(local, op, okMsg) {
   try {
     local();
   } catch (ex) {
     KIT.toast(ex.message, true);
-    return;
+    return false;
   }
   render(true);
   saveCache();
   if (okMsg) KIT.toast(okMsg);
-  queueLen++;
+  pending.push(op);
+  saveQueue();
   setSaving();
-  queue = queue.then(async () => {
-    try {
-      const r = await remote();
-      if (r && r.tmp) { replaceId(r.tmp, r.id); saveCache(); }
-    } catch (ex) {
-      const old = JSON.parse(snapshot);
-      DATA_KEYS.forEach((k, i) => { state[k] = old[i]; });
-      const meRow = state.users.find((u) => u.id === state.me.id);
-      if (meRow) Object.assign(state.me, meRow);
-      paintMe();
-      render(true);
-      saveCache();
-      KIT.toast('Non salvato: ' + ex.message, true);
-    } finally {
-      queueLen--;
+  runQueue();
+  return true;
+}
+
+async function runQueue() {
+  if (queueRunning || !pending.length || !state.me || state.me.mustChange) { setSaving(); return; }
+  queueRunning = true;
+  clearTimeout(retryTimer);
+  let rejected = false;
+  try {
+    while (pending.length) {
       setSaving();
+      try {
+        await api.call(pending[0].a, pending[0].p);
+        waitingNet = false;
+      } catch (ex) {
+        if (ex.net) {
+          // senza linea o foglio lento: la modifica resta in coda
+          if (!waitingNet) KIT.toast('Senza linea: le modifiche partiranno appena torna');
+          waitingNet = true;
+          retryTimer = setTimeout(runQueue, 15000);
+          return;
+        }
+        if (ex.code === 'AUTH') { sessionLost(ex); return; }
+        if (ex.code === 'MUST') { state.me.mustChange = true; saveCache(); enter(); return; }
+        rejected = true;
+        KIT.toast('Non salvato: ' + ex.message, true);
+      }
+      pending.shift();
+      saveQueue();
     }
+  } finally {
+    queueRunning = false;
+    setSaving();
+  }
+  if (rejected || !pending.length) { syncing = false; sync(); }
+}
+
+// aspetta che la coda sia vuota (o che resti bloccata senza linea)
+async function queueIdle(maxMs = 20000) {
+  const t0 = Date.now();
+  while (pending.length && !waitingNet && Date.now() - t0 < maxMs) await new Promise((r) => setTimeout(r, 200));
+  return !pending.length;
+}
+
+/* ---------- Versione nuova pubblicata ----------
+   Controlla index.html ogni tanto; ricarica solo quando non ci sono salvataggi in coda
+   né finestre aperte, altrimenti riprova più tardi. */
+
+function watchUpdates() {
+  const mine = ([...document.scripts].map((s) => s.src).find((s) => /app\.js\?v=\d+/.test(s)) || '').match(/v=(\d+)/)?.[1];
+  if (!mine) return;
+  let last = 0;
+  const check = async () => {
+    if (Date.now() - last < 60000) return;
+    last = Date.now();
+    try {
+      const html = await fetch('index.html?nc=' + Date.now(), { cache: 'no-store' }).then((r) => (r.ok ? r.text() : ''));
+      const v = html.match(/app\.js\?v=(\d+)/)?.[1];
+      if (!v || v === mine) return;
+      if (pending.length || $('.dlg, .busy') || document.activeElement?.matches('input, textarea, select')) { last = 0; setTimeout(check, 20000); return; }
+      location.replace(location.pathname + '?v=' + v + location.hash);
+    } catch { /* senza linea */ }
+  };
+  setTimeout(check, 1500);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+  setInterval(check, 15 * 60000);
+  if (/[?&]v=\d+/.test(location.search)) history.replaceState(null, '', location.pathname + location.hash);
+}
+
+/* ---------- Finestra di conferma con la grafica dell'app ---------- */
+
+function ask(text, { ok = 'Conferma', danger = false, alt = '' } = {}) {
+  return new Promise((resolve) => {
+    let done = false;
+    const end = (v) => { if (!done) { done = true; resolve(v); } };
+    const d = KIT.dialog(`<div class="box pc-ask"><p>${esc(text)}</p><div class="row-btn">
+      <button type="button" class="btn sm" data-x>Annulla</button>
+      ${alt ? `<button type="button" class="btn sm" data-alt>${esc(alt)}</button>` : ''}
+      <button type="button" class="btn sm ${danger ? 'danger' : 'primary'}" data-ok>${esc(ok)}</button></div></div>`, (e, dlg) => {
+      if (e.target.closest('[data-ok]')) { dlg.remove(); end('ok'); }
+      if (e.target.closest('[data-alt]')) { dlg.remove(); end('alt'); }
+    });
+    new MutationObserver((m, obs) => { if (!d.isConnected) { obs.disconnect(); end(''); } }).observe(document.body, { childList: true });
+    if (matchMedia('(hover: hover)').matches) $('[data-ok]', d).focus();
   });
 }
 
@@ -233,6 +315,55 @@ function routeFromHash() {
   const id = location.hash.replace('#/', '') || 'turni';
   if (!ORDER.includes(id) || (ADMIN_ONLY.includes(id) && !state.me?.isAdmin)) return 'turni';
   return id;
+}
+
+// all'ingresso: se la password è da cambiare (prima volta o troppo corta) si chiede subito
+function enter() {
+  if (state.me?.mustChange) renderMustChange(); else showApp();
+}
+
+function renderMustChange() {
+  $('#topbar').hidden = true;
+  main.classList.remove('pc-still');
+  current = '';
+  main.innerHTML = `
+    <div class="pc-login">
+      <form class="card pc-login-card" id="must-form">
+        <img src="assets/logo.png" alt="" class="pc-login-logo">
+        <h1>Scegli una password nuova</h1>
+        <p class="muted">Ciao ${esc(firstName(state.me.name))}! Per proteggere i dati della chiesa serve una password tua, di almeno ${MIN_PASSWORD} caratteri.</p>
+        <label class="fld"><small>Password attuale</small><input name="old" type="password" autocomplete="current-password" required></label>
+        <label class="fld"><small>Nuova password</small><input name="new" type="password" autocomplete="new-password" required minlength="${MIN_PASSWORD}"></label>
+        <label class="fld"><small>Ripeti la nuova password</small><input name="again" type="password" autocomplete="new-password" required minlength="${MIN_PASSWORD}"></label>
+        <p class="pc-err" hidden></p>
+        <button class="btn primary">Salva e continua</button>
+        <button type="button" class="btn" data-act="logout">Esci</button>
+      </form>
+    </div>`;
+  $('#must-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const err = $('.pc-err', e.target);
+    const btn = $('button', e.target);
+    err.hidden = true;
+    if (f.get('new') !== f.get('again')) { err.textContent = 'Le due password nuove non coincidono.'; err.hidden = false; return; }
+    btn.disabled = true;
+    try {
+      await api.changePassword(f.get('old'), f.get('new'));
+      state.me.mustChange = false;
+      const row = state.users.find((u) => u.id === state.me.id);
+      if (row) row.mustChange = false;
+      try { await refresh(false); } catch { /* si aggiorna dopo */ }
+      saveCache();
+      KIT.toast('Password salvata, grazie!');
+      showApp();
+    } catch (ex) {
+      err.textContent = ex.message;
+      err.hidden = false;
+    } finally {
+      btn.disabled = false;
+    }
+  });
 }
 
 function showApp() {
@@ -300,10 +431,11 @@ function renderLogin() {
     const btn = $('button', e.target);
     btn.disabled = true;
     try {
+      state.stamp = ''; state.full = false;
       state.me = await api.login(f.get('username'), f.get('password'));
-      await refresh(false);
+      if (!state.me.mustChange) await refresh(false);
       history.replaceState(null, '', '#/turni');
-      showApp();
+      enter();
     } catch (ex) {
       err.textContent = ex.message;
       err.hidden = false;
@@ -345,7 +477,10 @@ function personal() {
         const need = Number(ev.needs?.[rid] || 0);
         const slots = slotsOf(ev, rid);
         const free = need - activeCount(slots);
-        if (need && free > 0 && !slots.some((a) => a.userId === me.id)) open.push({ ev, rid, free });
+        if (need && free > 0 && !slots.some((a) => a.userId === me.id)) {
+          const instead = slots.filter((a) => a.status === STATUS.RIFIUTATO).map((a) => firstName(userById(a.userId)?.name)).filter(Boolean);
+          open.push({ ev, rid, free, instead });
+        }
       });
     });
 
@@ -372,7 +507,7 @@ function personal() {
     const openHtml = byEvent.length ? byEvent.map(({ ev, items }, n) => `
       <div class="row pc-open" style="--n:${n}">
         <span class="pc-open-h"><b>${esc(ev.title)}</b><small>${esc(when(ev))}</small></span>
-        ${items.map(({ rid, free }) => `<span class="pc-open-r"><span>${roleTag(roleById(rid))}<small>${plural(free, 'posto libero', 'posti liberi')}</small></span><button type="button" class="btn sm primary" data-act="volunteer" data-event="${ev.id}" data-role="${rid}">Mi offro</button></span>`).join('')}
+        ${items.map(({ rid, free, instead }) => `<span class="pc-open-r"><span>${roleTag(roleById(rid))}<small>${instead.length ? `serve un sostituto per ${esc(instead.join(', '))}` : plural(free, 'posto libero', 'posti liberi')}</small></span><button type="button" class="btn sm primary" data-act="volunteer" data-event="${ev.id}" data-role="${rid}">Mi offro</button></span>`).join('')}
       </div>`).join('') : empty('Tutti i turni dei tuoi ruoli sono coperti.');
 
     const weekday = fmtDate(todayISO(), { weekday: 'long' });
@@ -385,10 +520,74 @@ function personal() {
         <div class="kp good rv"><small>Presenza</small><b>${past.length ? Math.round((present / past.length) * 100) + '%' : '—'}</b><span class="kp-s">${past.length ? `${present} su ${past.length} servizi` : 'nessun servizio passato'}</span>${segs(present, past.length, 'presenze')}</div>
       </div>
       <div class="grid2" style="margin-top:14px">
-        <div class="card rv"><div class="card-h"><h3>I miei prossimi turni</h3><span class="muted small">${plural(mine.length, 'turno', 'turni')}</span></div><div class="rows">${mineHtml}</div></div>
+        <div class="card rv"><div class="card-h"><h3>I miei prossimi turni</h3>${mine.some((x) => x.a.status !== STATUS.RIFIUTATO) ? '<button type="button" class="btn sm" data-act="ics">Aggiungi al calendario</button>' : `<span class="muted small">${plural(mine.length, 'turno', 'turni')}</span>`}</div><div class="rows">${mineHtml}</div></div>
         <div class="card rv"><div class="card-h"><h3>Turni da coprire nei tuoi ruoli</h3>${open.length ? `<span class="chip bad">${plural(open.length, 'posto', 'posti')}</span>` : ''}</div><div class="rows">${openHtml}</div></div>
+        ${awayCard(me.id)}
       </div>`;
   }
+}
+
+/* ---------- Date in cui una persona non c'è ---------- */
+
+const awayOf = (userId, date) => state.away.find((a) => a.userId === userId && a.from <= date && a.to >= date);
+const shortDate = (iso) => fmtDate(iso, { day: 'numeric', month: 'short' }).replace('.', '');
+
+function awayCard(userId) {
+  const list = state.away.filter((a) => a.userId === userId && a.to >= todayISO()).sort((a, b) => a.from.localeCompare(b.from));
+  const rows = list.map((a) => `<div class="row pc-away"><span><b>${a.from === a.to ? esc(fmtDate(a.from)) : `dal ${esc(shortDate(a.from))} al ${esc(shortDate(a.to))}`}</b>${a.note ? `<small>${esc(a.note)}</small>` : ''}</span><button type="button" class="btn sm" data-act="del-away" data-id="${a.id}">Togli</button></div>`).join('');
+  const t = todayISO();
+  return `<div class="card rv"><div class="card-h"><h3>Quando non ci sono</h3><span class="muted small">chi organizza lo vede</span></div>
+    ${rows ? `<div class="rows">${rows}</div>` : '<p class="muted small">Segna qui ferie, viaggi o giorni in cui non puoi servire: non verrai proposto per quei turni.</p>'}
+    <form class="pc-away-f" id="away-form">
+      <label class="fld"><small>Dal</small><input type="date" name="from" required min="${t}" value="${t}"></label>
+      <label class="fld"><small>Al</small><input type="date" name="to" required min="${t}" value="${t}"></label>
+      <label class="fld pc-away-n"><small>Motivo (facoltativo)</small><input name="note" maxlength="120" placeholder="Es. ferie"></label>
+      <button class="btn primary">Aggiungi</button>
+    </form></div>`;
+}
+
+document.addEventListener('submit', (e) => {
+  if (e.target.id !== 'away-form') return;
+  e.preventDefault();
+  const f = new FormData(e.target);
+  saveAwayOpt({ from: f.get('from'), to: f.get('to'), note: String(f.get('note') || '').trim() });
+});
+
+/* ---------- Turni nel calendario del telefono (.ics) ---------- */
+
+function icsText(items) {
+  const z = (d) => d.replace(/[-:]/g, '');
+  const escI = (t) => String(t || '').replace(/[\;,]/g, (c) => '\\' + c).replace(/\n/g, '\\n');
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+  const ev = items.map(({ a, ev }) => {
+    const role = roleById(a.roleId)?.name || '';
+    let when;
+    if (ev.time) {
+      const [h, m] = ev.time.split(':').map(Number);
+      const end = `${String(Math.min(23, h + 2)).padStart(2, '0')}${String(m).padStart(2, '0')}00`;
+      when = `DTSTART;TZID=Europe/Rome:${z(ev.date)}T${z(ev.time)}00\r\nDTEND;TZID=Europe/Rome:${z(ev.date)}T${end}`;
+    } else {
+      const d = new Date(ev.date + 'T00:00:00'); d.setDate(d.getDate() + 1);
+      when = `DTSTART;VALUE=DATE:${z(ev.date)}\r\nDTEND;VALUE=DATE:${z(toISODate(d))}`;
+    }
+    return ['BEGIN:VEVENT', `UID:${a.id}@presenze-chiesa`, `DTSTAMP:${stamp}`, when, `SUMMARY:${escI(`${ev.title} · ${role}`)}`,
+      `DESCRIPTION:${escI(`Turno: ${role}${ev.notes ? '\n' + ev.notes : ''}`)}`, 'BEGIN:VALARM', 'TRIGGER:-PT2H', 'ACTION:DISPLAY', `DESCRIPTION:${escI(ev.title)}`, 'END:VALARM', 'END:VEVENT'].join('\r\n');
+  });
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Presenze Chiesa//IT', 'CALSCALE:GREGORIAN', ...ev, 'END:VCALENDAR'].join('\r\n');
+}
+
+function downloadIcs() {
+  const items = state.assignments.filter((a) => a.userId === state.me.id && a.status !== STATUS.RIFIUTATO)
+    .map((a) => ({ a, ev: eventById(a.eventId) })).filter((x) => x.ev && !isPast(x.ev));
+  if (!items.length) { KIT.toast('Nessun turno da aggiungere.'); return; }
+  const text = icsText(items);
+  const file = new Blob([text], { type: 'text/calendar;charset=utf-8' });
+  // il file .ics si apre con il Calendario (su iPhone: «Aggiungi tutti»)
+  const url = URL.createObjectURL(file);
+  const link = Object.assign(document.createElement('a'), { href: url, download: 'turni-chiesa.ics' });
+  document.body.appendChild(link); link.click(); link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+  KIT.toast(`${plural(items.length, 'turno pronto', 'turni pronti')}: apri il file per aggiungerli al calendario`);
 }
 
 /* ---------- Panoramica (amministratore) ---------- */
@@ -588,9 +787,10 @@ function calendarView() {
       <span class="pc-up-c">${coverBar(c)}</span></button>`;
   }).join('');
 
+  const calActs = `<div class="pc-acts">${admin && monthOpen ? '<button type="button" class="btn white" data-act="propose">Proponi i turni del mese</button>' : ''}${monthEvents.length ? `<button type="button" class="chip-f" data-act="share-month">Condividi o stampa</button>` : ''}</div>`;
   const legend = '<div class="pc-legend"><span><i style="background:var(--ok)"></i>Completo</span><span><i style="background:var(--warn-c)"></i>Da confermare</span><span><i style="background:var(--danger-c)"></i>Posti scoperti</span></div>';
   return `
-    ${phead('Calendario', monthName.charAt(0).toUpperCase() + monthName.slice(1), `${plural(monthEvents.length, 'evento', 'eventi')} nel mese${monthOpen ? ' · ' + plural(monthOpen, 'posto da coprire', 'posti da coprire') : ''}`, legend)}
+    ${phead('Calendario', monthName.charAt(0).toUpperCase() + monthName.slice(1), `${plural(monthEvents.length, 'evento', 'eventi')} nel mese${monthOpen ? ' · ' + plural(monthOpen, 'posto da coprire', 'posti da coprire') : ''}`, legend + calActs)}
     <div class="pc-calwrap">
       <div class="card pc-cal rv">
         <div class="pc-cal-h">
@@ -631,7 +831,8 @@ function eventCard(ev, n = 0) {
       if (admin) {
         const taken = new Set(slots.map((a) => a.userId));
         const options = state.users.filter((u) => u.active && (u.roleIds || []).includes(rid) && !taken.has(u.id))
-          .sort((a, b) => a.name.localeCompare(b.name)).map((u) => `<option value="${u.id}">${esc(u.name)}</option>`).join('');
+          .sort((a, b) => !!awayOf(a.id, ev.date) - !!awayOf(b.id, ev.date) || a.name.localeCompare(b.name))
+          .map((u) => `<option value="${u.id}">${esc(u.name)}${awayOf(u.id, ev.date) ? ' (non c\u2019è)' : ''}</option>`).join('');
         add = options ? `<select class="pc-pick" data-act="assign" data-event="${ev.id}" data-role="${rid}" aria-label="Assegna una persona"><option value="">+ Assegna</option>${options}</select>` : '<small class="muted">Nessuno con questo ruolo</small>';
       } else if (!past && (state.me.roleIds || []).includes(rid) && !slots.some((a) => a.userId === state.me.id)) {
         add = `<button type="button" class="btn sm primary" data-act="volunteer" data-event="${ev.id}" data-role="${rid}">Mi offro</button>`;
@@ -686,7 +887,7 @@ const VIEWS2 = {
     }).join('');
 
     return `
-      ${phead('Presenze', 'Chi c’era', 'Segna le presenze dei servizi passati e guarda il riepilogo')}
+      ${phead('Presenze', 'Chi c’era', state.full ? 'Tutto lo storico dei servizi passati' : 'Servizi degli ultimi 12 mesi', `<div class="pc-acts">${state.full ? '' : '<button type="button" class="chip-f" data-act="full-history">Carica tutto lo storico</button>'}</div>`)}
       <div class="kps pc-k3">
         <div class="kp rv"><small>Servizi passati</small><b data-count="${past.length}">${past.length}</b><span class="kp-s">${plural(pastAssign.length, 'turno', 'turni')} assegnati</span>${segs(marked.length, pastAssign.length, 'segnati')}</div>
         <div class="kp ${toMark ? 'warn' : 'good'} rv"><small>Da segnare</small><b data-count="${toMark}">${toMark}</b><span class="kp-s">${toMark ? 'presenze mancanti' : 'tutto segnato'}</span>${segs(toMark, pastAssign.length, 'da segnare')}</div>
@@ -721,7 +922,7 @@ const VIEWS2 = {
       ${phead('Gestione', 'Persone', plural(users.length, 'account', 'account'), '<div class="pc-acts"><button type="button" class="btn white" data-act="new-user">+ Nuovo account</button></div>')}
       <nav class="crumbs"><button type="button" data-go="gestione">Gestione</button><i>›</i><b>Persone</b></nav>
       <div class="card rv"><div class="pc-people-grid rows">${users.map((u, n) => `
-        <div class="row pc-person pc-tap ${u.active ? '' : 'off'}" style="--n:${n}" data-act="edit-user" data-id="${u.id}">
+        <div class="row pc-person pc-tap ${u.active ? '' : 'off'}" style="--n:${n}" data-act="edit-user" data-id="${u.id}" tabindex="0" role="button">
           ${avatar(u)}
           <span><b>${esc(u.name)}</b> ${u.isAdmin ? '<span class="chip blue">Admin</span>' : ''} ${u.active ? '' : '<span class="chip">Disattivato</span>'}<br><small>@${esc(u.username)}</small>
             <span class="pc-tags">${(u.roleIds || []).map((r) => roleTag(roleById(r))).join('') || '<small class="muted">Nessun ruolo</small>'}</span></span>
@@ -735,7 +936,7 @@ const VIEWS2 = {
       <nav class="crumbs"><button type="button" data-go="gestione">Gestione</button><i>›</i><b>Ruoli</b></nav>
       <div class="card rv"><div class="rows pc-roles-list">${state.roles.map((r, n) => {
         const k = state.users.filter((u) => (u.roleIds || []).includes(r.id)).length;
-        return `<div class="row pc-tap" style="--n:${n}" data-act="edit-role" data-id="${r.id}"><span class="pc-swatch" style="--c:${esc(r.color)}"></span><span><b>${esc(r.name)}</b><br><small>${plural(k, 'persona', 'persone')}</small></span>
+        return `<div class="row pc-tap" style="--n:${n}" data-act="edit-role" data-id="${r.id}" tabindex="0" role="button"><span class="pc-swatch" style="--c:${esc(r.color)}"></span><span><b>${esc(r.name)}</b><br><small>${plural(k, 'persona', 'persone')}</small></span>
           <button type="button" class="btn sm pc-edit" data-act="edit-role" data-id="${r.id}">Modifica</button><span class="pc-chev">›</span></div>`;
       }).join('') || empty('Nessun ruolo: creane uno.')}</div></div>`;
   },
@@ -752,11 +953,18 @@ const VIEWS2 = {
         <form class="card rv pc-form" id="pw-form">
           <div class="card-h" style="margin:0"><h3>Cambia password</h3></div>
           <label class="fld"><small>Password attuale</small><input type="password" name="old" required autocomplete="current-password"></label>
-          <label class="fld"><small>Nuova password</small><input type="password" name="new" required minlength="4" autocomplete="new-password"></label>
+          <label class="fld"><small>Nuova password (almeno ${MIN_PASSWORD} caratteri)</small><input type="password" name="new" required minlength="${MIN_PASSWORD}" autocomplete="new-password"></label>
           <div><button class="btn primary">Aggiorna password</button></div>
+        </form>
+        <form class="card rv pc-form" id="mail-form">
+          <div class="card-h" style="margin:0"><h3>Promemoria per email</h3></div>
+          <p class="muted small">Il giorno prima di ogni turno ricevi un'email. Se qualcuno del tuo ruolo non può esserci, ti arriva la richiesta di sostituirlo.</p>
+          <label class="fld"><small>La tua email</small><input type="email" name="email" value="${esc(me.email || '')}" autocomplete="email" placeholder="nome@esempio.it"></label>
+          <div><button class="btn primary">Salva email</button></div>
         </form>
         <div class="card rv"><div class="card-h"><h3>App</h3></div>
           <div class="pc-stack">
+            <label class="pc-check pc-switch"><input type="checkbox" data-big ${document.documentElement.classList.contains('pc-big') ? 'checked' : ''}>Testo più grande</label>
             <p class="muted small">Per installarla: su iPhone tocca <b>Condividi → Aggiungi alla schermata Home</b>; su Android e computer usa il pulsante <b>Installa</b> in alto o nel menu del browser.</p>
             ${api.mode === 'local' ? `<p class="muted small">Modalità demo: i dati restano solo in questo browser.</p>${me.isAdmin ? '<button type="button" class="btn" data-act="reset-demo">Ripristina dati di prova</button>' : ''}` : ''}
             <button type="button" class="btn danger" data-act="logout">Esci</button>
@@ -806,23 +1014,57 @@ function eventDialog(ev = null, date = '') {
       <label class="fld"><small>Ora</small><input type="time" name="time" value="${esc(ev?.time || '10:30')}"></label>
     </div>
     <label class="fld"><small>Note (facoltative)</small><input name="notes" value="${esc(ev?.notes || '')}" placeholder="Es. Santa Cena, battesimi…"></label>
-    <fieldset><legend>Persone richieste per ruolo</legend><div class="pc-needs">${rows || '<small class="muted">Crea prima i ruoli in Gestione.</small>'}</div></fieldset>`,
+    <fieldset><legend>Persone richieste per ruolo</legend><div class="pc-needs">${rows || '<small class="muted">Crea prima i ruoli in Gestione.</small>'}</div></fieldset>
+    ${ev ? '' : `<div class="pc-two">
+      <label class="fld"><small>Ripeti</small><select name="repeat"><option value="">Solo questa volta</option><option value="7">Ogni settimana</option><option value="14">Ogni due settimane</option><option value="m">Ogni mese (stesso giorno)</option></select></label>
+      <label class="fld pc-until" hidden><small>Fino al</small><input type="date" name="until" value="${esc(addDaysISO(date || state.calDay || todayISO(), 56))}"></label>
+    </div>`}`,
   (f) => {
     const newNeeds = {};
     state.roles.forEach((r) => { const n = Number(f.get('need-' + r.id)); if (n > 0) newNeeds[r.id] = n; });
     const title = String(f.get('title') || '').trim();
     if (!title || !f.get('date')) throw new Error('Titolo e data sono obbligatori.');
+    const repeat = f.get('repeat');
+    if (!ev && repeat) {
+      const dates = repeatDates(f.get('date'), repeat, f.get('until'));
+      if (dates.length < 2) throw new Error('Scegli una data "Fino al" più avanti per ripetere l\'evento.');
+      if (dates.length > 60) throw new Error('Al massimo 60 eventi alla volta: scegli una data "Fino al" più vicina.');
+      saveEventsOpt(dates.map((date) => ({ title, date, time: f.get('time') || '', notes: f.get('notes') || '', needs: newNeeds })), `${dates.length} eventi creati`);
+      return;
+    }
     saveEventOpt({ id: ev?.id, title, date: f.get('date'), time: f.get('time') || '', notes: f.get('notes') || '', needs: newNeeds }, ev ? 'Evento aggiornato' : 'Evento creato');
   }, { extra: ev ? '<button type="button" class="btn sm danger pc-left" data-del>Elimina</button>' : '' });
+  const rep = $('[name=repeat]', d);
+  if (rep) rep.addEventListener('change', () => { $('.pc-until', d).hidden = !rep.value; });
   const del = $('[data-del]', d);
-  if (del) del.onclick = () => {
-    if (!confirm(`Eliminare "${ev.title}" del ${fmtDate(ev.date)} e tutti i suoi turni?`)) return;
+  if (del) del.onclick = async () => {
     d.remove();
+    if (await ask(`Eliminare "${ev.title}" di ${fmtDate(ev.date).toLowerCase()} e tutti i suoi turni?`, { ok: 'Elimina', danger: true }) !== 'ok') return;
     mutate(() => {
       state.events = state.events.filter((x) => x.id !== ev.id);
       state.assignments = state.assignments.filter((a) => a.eventId !== ev.id);
-    }, () => api.deleteEvent(realId(ev.id)), 'Evento eliminato');
+    }, { a: 'deleteEvent', p: { id: ev.id } }, 'Evento eliminato');
   };
+}
+
+// date di un evento che si ripete: ogni 7 o 14 giorni, oppure ogni mese nello stesso giorno
+function repeatDates(start, repeat, until) {
+  const out = [];
+  if (!until || until < start) return [start];
+  const s0 = dateOf(start);
+  for (let i = 0; i < 400; i++) {
+    let d;
+    if (repeat === 'm') {
+      d = new Date(s0.getFullYear(), s0.getMonth() + i, s0.getDate());
+      if (d.getDate() !== s0.getDate()) continue; // es. 31 in un mese che non lo ha
+    } else {
+      d = new Date(s0); d.setDate(d.getDate() + i * Number(repeat));
+    }
+    const iso = toISODate(d);
+    if (iso > until) break;
+    out.push(iso);
+  }
+  return out;
 }
 
 function userDialog(u = null) {
@@ -831,27 +1073,34 @@ function userDialog(u = null) {
     <label class="fld"><small>Nome e cognome</small><input name="name" required value="${esc(u?.name || '')}"></label>
     <div class="pc-two">
       <label class="fld"><small>Nome utente</small><input name="username" required autocapitalize="none" spellcheck="false" value="${esc(u?.username || '')}"></label>
-      <label class="fld"><small>${u ? 'Nuova password (facoltativa)' : 'Password iniziale'}</small><input name="password" type="text" ${u ? '' : 'required'} minlength="4" autocomplete="off"></label>
+      <label class="fld"><small>${u ? 'Nuova password (facoltativa)' : 'Password iniziale'}</small><input name="password" type="text" ${u ? '' : 'required'} minlength="${MIN_PASSWORD}" autocomplete="off" placeholder="almeno ${MIN_PASSWORD} caratteri"></label>
     </div>
     <fieldset><legend>Ruoli</legend><div class="pc-checks">${roles || '<small class="muted">Nessun ruolo creato.</small>'}</div></fieldset>
+    <label class="fld"><small>Email per i promemoria (facoltativa)</small><input name="email" type="email" value="${esc(u?.email || '')}" autocomplete="off" placeholder="nome@esempio.it"></label>
     <label class="pc-check"><input type="checkbox" name="isAdmin" ${u?.isAdmin ? 'checked' : ''}>Amministratore (gestisce tutto)</label>
     ${u ? `<label class="pc-check"><input type="checkbox" name="active" ${u.active ? 'checked' : ''}>Account attivo</label>` : ''}`,
   (f) => {
     saveUserOpt({
-      id: u?.id, name: String(f.get('name') || '').trim(), username: String(f.get('username') || '').trim().toLowerCase(), roleIds: f.getAll('role'),
+      id: u?.id, name: String(f.get('name') || '').trim(), username: String(f.get('username') || '').trim().toLowerCase(), roleIds: f.getAll('role'), email: String(f.get('email') || '').trim(),
       isAdmin: f.get('isAdmin') === 'on', active: u ? f.get('active') === 'on' : true,
     }, f.get('password') || undefined);
   }, { extra: (u && u.id !== state.me.id ? '<button type="button" class="btn sm danger pc-left" data-del>Elimina</button>' : '') + (u ? '<button type="button" class="btn sm" data-avatar>Avatar</button>' : '') });
   const avb = $('[data-avatar]', d);
   if (avb) avb.onclick = () => { d.remove(); avatarDialog(u); };
   const del = $('[data-del]', d);
-  if (del) del.onclick = () => {
-    if (!confirm(`Eliminare l'account di ${u.name}? Verranno tolti anche i suoi turni.`)) return;
+  if (del) del.onclick = async () => {
     d.remove();
+    // chi ha già servito: meglio disattivarlo, così il suo storico resta nelle statistiche
+    const served = state.assignments.filter((a) => a.userId === u.id && eventById(a.eventId) && isPast(eventById(a.eventId))).length;
+    if (served && u.active) {
+      const r = await ask(`${u.name} ha ${plural(served, 'turno passato', 'turni passati')}. Eliminando l'account sparisce anche il suo storico delle presenze. Meglio disattivarlo: non potrà più entrare, ma lo storico resta.`, { ok: 'Disattiva', alt: 'Elimina comunque' });
+      if (r === 'ok') { saveUserOpt({ ...u, active: false }); return; }
+      if (r !== 'alt') return;
+    } else if (await ask(`Eliminare l'account di ${u.name}? Verranno tolti anche i suoi turni.`, { ok: 'Elimina', danger: true }) !== 'ok') return;
     mutate(() => {
       state.users = state.users.filter((x) => x.id !== u.id);
       state.assignments = state.assignments.filter((a) => a.userId !== u.id);
-    }, () => api.deleteUser(realId(u.id)), 'Account eliminato');
+    }, { a: 'deleteUser', p: { id: u.id } }, 'Account eliminato');
   };
 }
 
@@ -866,88 +1115,95 @@ function roleDialog(r = null) {
   },
   { extra: r ? '<button type="button" class="btn sm danger pc-left" data-del>Elimina</button>' : '' });
   const del = $('[data-del]', d);
-  if (del) del.onclick = () => {
-    if (!confirm(`Eliminare il ruolo "${r.name}"? Verrà tolto da persone, eventi e turni.`)) return;
+  if (del) del.onclick = async () => {
     d.remove();
+    if (await ask(`Eliminare il ruolo "${r.name}"? Verrà tolto da persone, eventi e turni.`, { ok: 'Elimina', danger: true }) !== 'ok') return;
     mutate(() => {
       state.roles = state.roles.filter((x) => x.id !== r.id);
       state.users.forEach((x) => { x.roleIds = (x.roleIds || []).filter((id) => id !== r.id); });
       state.events.forEach((e) => { if (e.needs) delete e.needs[r.id]; });
       state.assignments = state.assignments.filter((a) => a.roleId !== r.id);
-    }, () => api.deleteRole(realId(r.id)), 'Ruolo eliminato');
+    }, { a: 'deleteRole', p: { id: r.id } }, 'Ruolo eliminato');
   };
 }
 
 /* ---------- Azioni (subito sullo schermo, salvataggio in sottofondo) ---------- */
 
-const mapNeeds = (needs) => Object.fromEntries(Object.entries(needs || {}).map(([k, v]) => [realId(k), v]));
+function applyAssignment(next, existing, list = state.assignments) {
+  checkAssignment({ me: state.me, next, existing, event: eventById(next.eventId), assignments: list, today: todayISO() });
+  if (existing) Object.assign(existing, next); else list.push(next);
+}
 
 function saveAssignmentOpt(change, okMsg) {
   const existing = change.id ? state.assignments.find((a) => a.id === change.id) : null;
-  let next;
-  mutate(() => {
-    next = { ...(existing || {}), ...change, presence: change.presence ?? existing?.presence ?? '' };
-    if (!next.id) next.id = tmpId();
-    checkAssignment({ me: state.me, next, existing, event: eventById(next.eventId), assignments: state.assignments, today: todayISO() });
-    if (existing) Object.assign(existing, next); else state.assignments.push(next);
-  }, async () => {
-    const payload = { ...next, id: existing ? realId(next.id) : undefined, eventId: realId(next.eventId), roleId: realId(next.roleId), userId: realId(next.userId) };
-    const row = await api.saveAssignment(payload);
-    return existing ? null : { tmp: next.id, id: row.id };
-  }, okMsg);
+  if (change.id && !existing) { KIT.toast('Questo turno non esiste più: aggiorno i dati.', true); sync(); return; }
+  const next = { ...(existing || {}), ...change, presence: change.presence ?? existing?.presence ?? '' };
+  if (!next.id) next.id = uid();
+  const row = { id: next.id, eventId: next.eventId, roleId: next.roleId, userId: next.userId, status: next.status, presence: next.presence || '' };
+  mutate(() => applyAssignment(next, existing), { a: 'saveAssignment', p: { assignment: row } }, okMsg);
 }
 
 function deleteAssignmentOpt(id) {
   const existing = state.assignments.find((a) => a.id === id);
+  if (!existing) { sync(); return; }
   mutate(() => {
-    checkAssignmentDelete({ me: state.me, existing, event: existing && eventById(existing.eventId), today: todayISO() });
+    checkAssignmentDelete({ me: state.me, existing, event: eventById(existing.eventId), today: todayISO() });
     state.assignments = state.assignments.filter((a) => a.id !== id);
-  }, () => api.deleteAssignment(realId(id)));
+  }, { a: 'deleteAssignment', p: { id } });
 }
 
 function saveEventOpt(ev, okMsg) {
-  const isNew = !ev.id;
-  const id = ev.id || tmpId();
+  const id = ev.id || uid();
+  const row = { id, title: ev.title, date: ev.date, time: ev.time || '', notes: ev.notes || '', needs: ev.needs || {} };
   mutate(() => {
-    const row = { ...ev, id };
     const e = state.events.find((x) => x.id === id);
-    if (e) Object.assign(e, row); else state.events.push(row);
-  }, async () => {
-    const row = await api.saveEvent({ ...ev, id: isNew ? undefined : realId(id), needs: mapNeeds(ev.needs) });
-    return isNew ? { tmp: id, id: row.id } : null;
-  }, okMsg);
+    if (e) Object.assign(e, row); else state.events.push({ ...row });
+  }, { a: 'saveEvent', p: { event: row } }, okMsg);
+}
+
+function saveEventsOpt(list, okMsg) {
+  const rows = list.map((ev) => ({ id: uid(), title: ev.title, date: ev.date, time: ev.time || '', notes: ev.notes || '', needs: ev.needs || {} }));
+  mutate(() => { rows.forEach((r) => state.events.push({ ...r })); }, { a: 'saveEvents', p: { events: rows } }, okMsg);
 }
 
 function saveUserOpt(u, password) {
   const isNew = !u.id;
   if (!u.name || !u.username) throw new Error('Nome e nome utente sono obbligatori.');
+  if (!/^[a-z0-9._-]{2,40}$/.test(u.username)) throw new Error('Il nome utente può avere solo lettere, numeri, punto e trattino.');
   if (state.users.some((x) => x.username === u.username && x.id !== u.id)) throw new Error('Nome utente già in uso.');
   if (isNew && !password) throw new Error('Imposta una password per il nuovo account.');
-  if (password && String(password).length < 4) throw new Error('La password deve avere almeno 4 caratteri.');
+  if (password && String(password).length < MIN_PASSWORD) throw new Error(`La password deve avere almeno ${MIN_PASSWORD} caratteri.`);
+  if (u.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(u.email)) throw new Error('L\'indirizzo email non è valido.');
   if (u.id === state.me.id && (!u.isAdmin || !u.active)) throw new Error('Non puoi togliere l\'accesso amministratore al tuo account.');
-  const id = u.id || tmpId();
+  const id = u.id || uid();
+  const row = { ...u, id };
   mutate(() => {
-    const row = { ...u, id };
     const x = state.users.find((y) => y.id === id);
-    if (x) Object.assign(x, row); else state.users.push(row);
+    if (x) Object.assign(x, row); else state.users.push({ ...row });
     if (id === state.me.id) Object.assign(state.me, row);
-  }, async () => {
-    const row = await api.saveUser({ ...u, id: isNew ? undefined : realId(id), roleIds: (u.roleIds || []).map(realId) }, password);
-    return isNew ? { tmp: id, id: row.id } : null;
-  }, isNew ? 'Account creato' : 'Account aggiornato');
+  }, { a: 'saveUser', p: { user: row, password }, mem: !!password }, isNew ? 'Account creato' : 'Account aggiornato');
 }
 
 function saveRoleOpt(r) {
   const isNew = !r.id;
-  const id = r.id || tmpId();
+  const row = { ...r, id: r.id || uid() };
   mutate(() => {
-    const row = { ...r, id };
-    const x = state.roles.find((y) => y.id === id);
-    if (x) Object.assign(x, row); else state.roles.push(row);
-  }, async () => {
-    const row = await api.saveRole({ ...r, id: isNew ? undefined : realId(id) });
-    return isNew ? { tmp: id, id: row.id } : null;
-  }, isNew ? 'Ruolo creato' : 'Ruolo aggiornato');
+    const x = state.roles.find((y) => y.id === row.id);
+    if (x) Object.assign(x, row); else state.roles.push({ ...row });
+  }, { a: 'saveRole', p: { role: row } }, isNew ? 'Ruolo creato' : 'Ruolo aggiornato');
+}
+
+function saveAwayOpt(a) {
+  const row = { id: uid(), userId: a.userId || state.me.id, from: a.from, to: a.to, note: a.note || '' };
+  mutate(() => {
+    if (!row.from || !row.to) throw new Error('Indica le date di inizio e di fine.');
+    if (row.to < row.from) throw new Error('La data di fine viene prima di quella di inizio.');
+    state.away.push(row);
+  }, { a: 'saveAway', p: { away: row } }, 'Date salvate');
+}
+
+function deleteAwayOpt(id) {
+  mutate(() => { state.away = state.away.filter((x) => x.id !== id); }, { a: 'deleteAway', p: { id } });
 }
 
 /* ---------- Editor dell'avatar ---------- */
@@ -958,7 +1214,7 @@ function saveAvatarOpt(u, code) {
     if (x) x.avatar = code;
     if (u.id === state.me.id) state.me.avatar = code;
     paintMe();
-  }, () => api.saveAvatar(realId(u.id), code), 'Avatar salvato');
+  }, { a: 'saveAvatar', p: { userId: u.id, avatar: code } }, 'Avatar salvato');
 }
 
 function avatarDialog(u) {
@@ -996,6 +1252,136 @@ function avatarDialog(u) {
   paint(true);
 }
 
+/* ---------- Condividi il mese (WhatsApp, copia) e stampa ---------- */
+
+function monthTitle() {
+  const [y, m] = state.calMonth.split('-').map(Number);
+  const t = new Date(y, m - 1, 1).toLocaleDateString('it-IT', { month: 'long', year: 'numeric' });
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
+function monthPlan() {
+  return sortEvents(state.events.filter((e) => e.date.startsWith(state.calMonth))).map((ev) => ({
+    ev,
+    roles: neededRoles(ev).map((rid) => {
+      const people = slotsOf(ev, rid).filter((a) => a.status !== STATUS.RIFIUTATO).map((a) => userById(a.userId)?.name).filter(Boolean);
+      return { role: roleById(rid), people, miss: Math.max(0, Number(ev.needs[rid]) - people.length) };
+    }),
+  }));
+}
+
+function monthText() {
+  const lines = [`*Turni di ${monthTitle().toLowerCase()}*`];
+  monthPlan().forEach(({ ev, roles }) => {
+    lines.push('', `*${fmtDate(ev.date)}*${ev.time ? ' · ore ' + ev.time : ''} · ${ev.title}${ev.notes ? ' (' + ev.notes + ')' : ''}`);
+    roles.forEach(({ role, people, miss }) => {
+      lines.push(`• ${role.name}: ${[...people, ...Array(miss).fill('_da coprire_')].join(', ') || '—'}`);
+    });
+  });
+  lines.push('', 'Conferma i tuoi turni nell\'app: ' + location.origin + location.pathname);
+  return lines.join('\n');
+}
+
+function shareMonth() {
+  const text = monthText();
+  KIT.dialog(`<div class="box pc-share"><h3>Turni di ${esc(monthTitle().toLowerCase())}</h3>
+    <pre class="pc-share-t">${esc(text)}</pre>
+    <div class="row-btn">
+      <button type="button" class="btn sm" data-x>Chiudi</button>
+      <button type="button" class="btn sm" data-print>Stampa o PDF</button>
+      <button type="button" class="btn sm" data-copy>Copia</button>
+      <button type="button" class="btn sm primary" data-wa>WhatsApp</button>
+    </div></div>`, async (e, dlg) => {
+    if (e.target.closest('[data-wa]')) { window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank'); }
+    if (e.target.closest('[data-copy]')) {
+      try { await navigator.clipboard.writeText(text); KIT.toast('Testo copiato: incollalo dove vuoi'); }
+      catch { KIT.toast('Non riesco a copiare: tieni premuto sul testo per selezionarlo', true); }
+    }
+    if (e.target.closest('[data-print]')) { dlg.remove(); printMonth(); }
+  });
+}
+
+function printMonth() {
+  let el = $('#pc-print');
+  if (!el) { el = document.createElement('div'); el.id = 'pc-print'; document.body.appendChild(el); }
+  const plan = monthPlan();
+  el.innerHTML = `<h1>${esc(CONFIG.appName)} · ${esc(monthTitle())}</h1>
+    <table><thead><tr><th>Giorno</th><th>Servizio</th><th>Turni</th></tr></thead><tbody>
+    ${plan.map(({ ev, roles }) => `<tr><td><b>${esc(fmtDate(ev.date))}</b>${ev.time ? `<br>ore ${esc(ev.time)}` : ''}</td><td>${esc(ev.title)}${ev.notes ? `<br><small>${esc(ev.notes)}</small>` : ''}</td>
+      <td>${roles.map(({ role, people, miss }) => `<div><b>${esc(role.name)}:</b> ${esc(people.join(', '))}${miss ? `${people.length ? ', ' : ''}<em>${miss === 1 ? 'da coprire' : miss + ' da coprire'}</em>` : ''}</div>`).join('')}</td></tr>`).join('')}
+    </tbody></table><p class="pc-print-f">Stampato il ${esc(fmtDate(todayISO()).toLowerCase())}</p>`;
+  setTimeout(() => window.print(), 50);
+}
+
+/* ---------- Proposta automatica dei turni ----------
+   Per ogni posto libero del mese sceglie, tra chi ha quel ruolo ed è libero quel giorno,
+   chi ha servito meno negli ultimi 90 giorni (contando anche quelli appena proposti),
+   evitando chi è già in turno nello stesso evento o ha servito pochi giorni prima. */
+
+function proposeMonth() {
+  const today = todayISO();
+  const since = addDaysISO(today, -90);
+  const events = sortEvents(state.events.filter((e) => e.date.startsWith(state.calMonth) && e.date >= today));
+  const load = {};
+  const lastDates = {};
+  state.users.forEach((u) => { load[u.id] = 0; lastDates[u.id] = []; });
+  state.assignments.forEach((a) => {
+    const ev = eventById(a.eventId);
+    if (!ev || a.status === STATUS.RIFIUTATO || ev.date < since || load[a.userId] === undefined) return;
+    load[a.userId]++;
+    lastDates[a.userId].push(ev.date);
+  });
+  const near = (uid0, date) => lastDates[uid0].some((d) => Math.abs(daysBetween(d, date)) < 6);
+  const proposal = [];
+  events.forEach((ev) => {
+    const inEvent = new Set(state.assignments.filter((a) => a.eventId === ev.id && a.status !== STATUS.RIFIUTATO).map((a) => a.userId));
+    neededRoles(ev).forEach((rid) => {
+      const slots = slotsOf(ev, rid);
+      let free = Number(ev.needs[rid]) - activeCount(slots);
+      const declined = new Set(slots.map((a) => a.userId)); // chi ha già un posto (anche rifiutato) in questo ruolo
+      while (free > 0) {
+        const pool = state.users.filter((u) => u.active && (u.roleIds || []).includes(rid) && !inEvent.has(u.id) && !declined.has(u.id) && !awayOf(u.id, ev.date));
+        if (!pool.length) break;
+        pool.sort((a, b) => (near(a.id, ev.date) - near(b.id, ev.date)) || (load[a.id] - load[b.id]) || a.name.localeCompare(b.name));
+        const u = pool[0];
+        proposal.push({ id: uid(), eventId: ev.id, roleId: rid, userId: u.id, status: STATUS.ASSEGNATO, presence: '' });
+        inEvent.add(u.id); declined.add(u.id); load[u.id]++; lastDates[u.id].push(ev.date);
+        free--;
+      }
+    });
+  });
+  const missing = events.reduce((t, ev) => t + coverage(ev).open, 0) - proposal.length;
+  if (!proposal.length) { KIT.toast('Non trovo nessuno libero per i posti scoperti di questo mese.', true); return; }
+  const byEv = {};
+  proposal.forEach((p) => { (byEv[p.eventId] = byEv[p.eventId] || []).push(p); });
+  KIT.dialog(`<div class="box pc-prop"><h3>Proposta per ${esc(monthTitle().toLowerCase())}</h3>
+    <p class="muted small">Ho distribuito ${plural(proposal.length, 'posto', 'posti')} tra chi ha servito meno, saltando chi non c'è. Togli la spunta a chi non vuoi, poi conferma: le persone vedranno il turno «da confermare».${missing > 0 ? ` <b>${plural(missing, 'posto resta', 'posti restano')} scoperti</b>: non c'è nessuno libero con quel ruolo.` : ''}</p>
+    <div class="pc-prop-l">${Object.keys(byEv).map((eid) => { const ev = eventById(eid); return `<div class="pc-prop-ev"><b>${esc(fmtDate(ev.date))} · ${esc(ev.title)}</b>
+      ${byEv[eid].map((p) => `<label class="pc-check"><input type="checkbox" checked data-p="${p.id}">${roleTag(roleById(p.roleId))}<span>${esc(userById(p.userId)?.name || '')}</span></label>`).join('')}</div>`; }).join('')}</div>
+    <div class="row-btn"><button type="button" class="btn sm" data-x>Annulla</button><button type="button" class="btn sm primary" data-ok>Assegna i turni</button></div></div>`, (e, dlg) => {
+    if (!e.target.closest('[data-ok]')) return;
+    const keep = new Set([...dlg.querySelectorAll('[data-p]:checked')].map((x) => x.dataset.p));
+    const chosen = proposal.filter((p) => keep.has(p.id));
+    dlg.remove();
+    if (!chosen.length) return;
+    mutate(() => {
+      const list = state.assignments.slice();
+      chosen.forEach((p) => applyAssignment({ ...p }, null, list));
+      state.assignments = list;
+    }, { a: 'saveAssignments', p: { assignments: chosen } }, `${plural(chosen.length, 'turno assegnato', 'turni assegnati')}`);
+  });
+}
+
+const daysBetween = (a, b) => Math.round((dateOf(b) - dateOf(a)) / DAY);
+
+async function loadFullHistory() {
+  state.full = true;
+  state.stamp = '';
+  KIT.busy('Carico tutto lo storico…');
+  try { await refresh(true); render(true); } catch (ex) { state.full = false; KIT.toast(ex.message, true); }
+  KIT.busy();
+}
+
 const ACTIONS = {
   'set-status': (el) => saveAssignmentOpt({ id: el.dataset.id, status: el.dataset.status },
     el.dataset.status === STATUS.CONFERMATO ? 'Turno confermato, grazie!' : 'Segnato come non disponibile'),
@@ -1003,6 +1389,7 @@ const ACTIONS = {
   unassign: (el) => deleteAssignmentOpt(el.dataset.id),
   presence: (el) => {
     const a = state.assignments.find((x) => x.id === el.dataset.id);
+    if (!a) { sync(); return; }
     saveAssignmentOpt({ id: a.id, presence: a.presence === el.dataset.value ? '' : el.dataset.value });
   },
   'new-event': (el) => eventDialog(null, el.dataset.date),
@@ -1026,6 +1413,11 @@ const ACTIONS = {
     go('calendario');
   },
   'my-shifts': () => go('miei'),
+  ics: () => downloadIcs(),
+  'del-away': (el) => deleteAwayOpt(el.dataset.id),
+  'share-month': () => shareMonth(),
+  propose: () => proposeMonth(),
+  'full-history': () => loadFullHistory(),
   'edit-event': (el) => eventDialog(eventById(el.dataset.id)),
   'new-user': () => userDialog(),
   'edit-user': (el) => userDialog(userById(el.dataset.id)),
@@ -1033,16 +1425,18 @@ const ACTIONS = {
   'new-role': () => roleDialog(),
   'edit-role': (el) => roleDialog(roleById(el.dataset.id)),
   'reset-demo': async () => {
-    if (!confirm('Ripristinare i dati di prova? Le modifiche fatte in questo browser andranno perse.')) return;
-    await queue;
+    if (await ask('Ripristinare i dati di prova? Le modifiche fatte in questo browser andranno perse.', { ok: 'Ripristina', danger: true }) !== 'ok') return;
+    pending = []; saveQueue();
     clearCache();
     await api.resetDemo();
     state.me = null;
     renderLogin();
   },
   logout: async () => {
-    await queue;
+    if (!(await queueIdle()) && await ask(`Ci ${pending.length === 1 ? 'è 1 modifica non ancora inviata' : `sono ${pending.length} modifiche non ancora inviate`} al foglio. Uscendo andranno perse.`, { ok: 'Esci lo stesso', danger: true }) !== 'ok') return;
+    pending = []; saveQueue();
     clearCache();
+    state.stamp = ''; state.full = false;
     await api.logout().catch(() => {});
     state.me = null;
     renderLogin();
@@ -1059,12 +1453,40 @@ document.addEventListener('click', (e) => {
   if (fn) { e.preventDefault(); fn(el); }
 });
 
+// righe che si aprono con un tocco: raggiungibili anche con la tastiera (Tab, poi Invio o Spazio)
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  const el = e.target;
+  if (!el.matches?.('[data-act], [data-go]') || el.matches('button, a, select, input, textarea')) return;
+  e.preventDefault();
+  el.click();
+});
+
 document.addEventListener('change', (e) => {
   const el = e.target;
   if (el.dataset.act === 'assign' && el.value) {
     const name = userById(el.value)?.name;
     saveAssignmentOpt({ eventId: el.dataset.event, roleId: el.dataset.role, userId: el.value, status: STATUS.ASSEGNATO, presence: '' }, `${name} assegnato al turno`);
   }
+});
+
+document.addEventListener('change', (e) => {
+  if (!e.target.matches('[data-big]')) return;
+  const on = e.target.checked;
+  localStorage.setItem(BIG_KEY, on ? '1' : '0');
+  document.documentElement.classList.toggle('pc-big', on);
+});
+
+document.addEventListener('submit', (e) => {
+  if (e.target.id !== 'mail-form') return;
+  e.preventDefault();
+  const email = String(new FormData(e.target).get('email') || '').trim();
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { KIT.toast('L\'indirizzo email non è valido.', true); return; }
+  mutate(() => {
+    state.me.email = email;
+    const row = state.users.find((u) => u.id === state.me.id);
+    if (row) row.email = email;
+  }, { a: 'saveProfile', p: { email } }, email ? 'Email salvata: riceverai i promemoria' : 'Email tolta');
 });
 
 document.addEventListener('submit', async (e) => {

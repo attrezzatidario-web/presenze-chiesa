@@ -3,6 +3,7 @@
 
 export const STATUS = { ASSEGNATO: 'assegnato', CONFERMATO: 'confermato', RIFIUTATO: 'rifiutato' };
 export const PRESENCE = { NESSUNA: '', PRESENTE: 'presente', ASSENTE: 'assente' };
+export const MIN_PASSWORD = 8;
 
 /**
  * Controlla se `me` può salvare l'assegnazione `next` (nuova o modificata).
@@ -10,6 +11,8 @@ export const PRESENCE = { NESSUNA: '', PRESENTE: 'presente', ASSENTE: 'assente' 
  */
 export function checkAssignment({ me, next, existing, event, assignments, today }) {
   if (!event) throw new Error('Evento non trovato.');
+  if (!Object.values(STATUS).includes(next.status)) throw new Error('Stato non valido.');
+  if (!Object.values(PRESENCE).includes(next.presence || '')) throw new Error('Presenza non valida.');
   const need = Number((event.needs || {})[next.roleId] || 0);
   if (!need) throw new Error('Questo ruolo non è previsto per l\'evento.');
 
