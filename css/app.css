@@ -68,9 +68,9 @@
 .pc-h-pl, .pc-h-pr { transform-origin: 246px 429px; transform: translate(0, 10px) scale(.18, .7); animation: pcPage .8s var(--e-out) .5s forwards; }
 .pc-h-pr { animation-delay: .57s; }
 .pc-h-base { transform-origin: 256px 444px; transform: scale(.05, 1); animation: pcPage .75s var(--e-out) .45s forwards; }
-.pc-h-flame { transform-origin: 254px 297px; transform: translate(0, 26px) scale(.6); animation: pcFlame .85s var(--e-out) .8s forwards, pcBreath 4.8s ease-in-out 1.8s infinite; }
-.pc-h-glow { transform-origin: 254px 205px; transform: scale(.4); animation: pcGlow 1.3s var(--e-out) .82s forwards, pcGlowIdle 4.8s ease-in-out 2.2s infinite; }
-.pc-h-sheen { transform: translate(0, 0) skewX(-14deg); animation: pcHSheen 9s cubic-bezier(.45, 0, .2, 1) 1.35s infinite; }
+.pc-h-flame { transform-origin: 254px 297px; transform: translate(0, 26px) scale(.6); animation: pcFlame .85s var(--e-out) .8s forwards; }
+.pc-h-glow { transform-origin: 254px 205px; transform: scale(.4); animation: pcGlow 1.3s var(--e-out) .82s forwards; }
+.pc-h-sheen { transform: translate(0, 0) skewX(-14deg); animation: pcSheenSvg 1s cubic-bezier(.45, 0, .2, 1) 1.4s forwards; }
 @keyframes pcBreath { 0%, 100% { opacity: 1; transform: none; } 50% { opacity: 1; transform: scale(1.015, 1.035); } }
 @keyframes pcGlowIdle { 0%, 100% { opacity: .55; transform: none; } 50% { opacity: .8; transform: scale(1.06); } }
 @keyframes pcHSheen { 0% { transform: translate(0, 0) skewX(-14deg); } 11%, 100% { transform: translate(760px, 0) skewX(-14deg); } }
@@ -824,95 +824,132 @@ button.row:active, .pc-tap:active, .tile:active, button.alert:active { transform
 
 
 /* =====================================================================
-   v21: i colori della chiesa Emanuel (dalla foto del logo).
-   Sfumatura diagonale lampone → prugna → viola, logo bianco, fondo chiaro appena lilla.
-   Una grana finissima (assets/grana.png) copre le sfumature: niente cerchi o bande visibili.
+   v22: palette «blu notte, avorio, sabbia, oro». Lusso sobrio: testata blu notte profonda,
+   pagina avorio, dettagli oro champagne, filetti sottili. Grana finissima contro le bande.
    ===================================================================== */
 :root {
-  --ink: #23142b; --ink-2: #3b2a44; --muted: #6e5f76; --faint: #94879b;
-  --page: #f2edf4; --page-2: #e8deeb;
-  --head-1: #a04263; --head-2: #8c3d6b; --head-3: #6f3a78; --head-4: #d8c8de;
-  --card-bg: linear-gradient(180deg, #ffffff, #fcfafd);
-  --card-edge: rgba(80, 30, 90, .07);
-  --line: rgba(60, 24, 70, .09);
-  --accent: #8e3b73; --accent-2: #c25480; --accent-deep: #5e3a7e; --accent-soft: rgba(142, 59, 115, .11);
-  --brand: #fbeef4;
-  --danger: #d33a2c; --danger-c: #e2452f; --danger-soft: rgba(211, 58, 44, .1);
-  --grad: linear-gradient(135deg, #b0466c 0%, #8e3b73 50%, #5e3a7e 100%);
-  --grad-soft: linear-gradient(135deg, rgba(176, 70, 108, .14), rgba(94, 58, 126, .14));
+  --navy: #29314a; --navy-2: #1f2639; --navy-3: #171c2b;
+  --ivory: #ede6dc; --sand: #decab0; --gold: #ad9367; --gold-hi: #d8c296; --gold-deep: #7c6538;
+  --ink: #1c2234; --ink-2: #353d55; --muted: #6a6f7e; --faint: #9196a3;
+  --page: #f1ece4; --page-2: #e6ddcf;
+  --head-1: #222a3f; --head-2: #29314a; --head-3: #3a4157; --head-4: #d9d2c6;
+  --card-bg: linear-gradient(180deg, #fffdfa, #fbf8f3);
+  --card-edge: rgba(41, 49, 74, .07);
+  --line: rgba(41, 49, 74, .09);
+  --accent: #7c6538; --accent-2: #c9af80; --accent-deep: #29314a; --accent-soft: rgba(173, 147, 103, .16);
+  --brand: #f4ede2;
+  --ok: #2e7a58; --ok-soft: rgba(46, 122, 88, .11);
+  --warn: #9a6a1c; --warn-c: #d1a04a; --warn-soft: rgba(209, 160, 74, .17);
+  --danger: #b5412f; --danger-c: #cf5038; --danger-soft: rgba(181, 65, 47, .1);
   --grain: url(../assets/grana.png);
-  --shadow-card: 0 0 0 1px var(--card-edge), 0 12px 26px -20px rgba(70, 20, 80, .45);
-  --shadow-lift: 0 0 0 1px rgba(80, 30, 90, .08), 0 20px 36px -22px rgba(70, 20, 80, .55);
-  --shadow-pop: 0 30px 70px -24px rgba(50, 14, 64, .5), 0 4px 14px -6px rgba(50, 14, 64, .16);
+  --g-gold: linear-gradient(135deg, #e3cfa4 0%, #c4a874 45%, #a68a5b 100%);
+  --g-navy: linear-gradient(160deg, #323b58 0%, #29314a 45%, #1d2336 100%);
+  --shadow-card: 0 0 0 1px var(--card-edge), 0 14px 30px -22px rgba(23, 28, 43, .4);
+  --shadow-lift: 0 0 0 1px rgba(41, 49, 74, .08), 0 22px 40px -24px rgba(23, 28, 43, .5);
+  --shadow-pop: 0 34px 80px -28px rgba(15, 19, 31, .55), 0 4px 14px -6px rgba(15, 19, 31, .14);
 }
-::selection { background: rgba(194, 84, 128, .25); }
+* { -webkit-tap-highlight-color: transparent; }
+::selection { background: rgba(173, 147, 103, .3); }
+html, body { background: var(--head-1); }
 
-/* testata: la sfumatura della foto, che sfuma nel chiaro della pagina */
+/* testata: blu notte con una luce d'oro appena accennata in alto a destra */
 .window::before {
   background: var(--grain),
-    linear-gradient(180deg, rgba(242, 237, 244, 0) 0, rgba(242, 237, 244, 0) 200px, rgba(242, 237, 244, .5) 380px, rgba(242, 237, 244, .9) 500px, var(--page) 620px),
-    radial-gradient(70% 380px at 100% 0, rgba(94, 58, 126, .55), transparent 70%),
-    linear-gradient(170deg, #a04263 0, #8e3d6c 220px, #723a77 400px, #5e3a7e 560px, var(--page) 700px);
+    radial-gradient(60% 360px at 100% 0, rgba(216, 194, 150, .16), transparent 70%),
+    radial-gradient(50% 300px at 0 0, rgba(255, 255, 255, .05), transparent 70%),
+    linear-gradient(180deg, #222a3f 0, #29314a 200px, #323a52 340px, #6f6d72 400px, #cdc5b9 450px, var(--page) 520px);
 }
 @media (max-width: 560px) {
-  .window::before {
-    background: var(--grain),
-      linear-gradient(180deg, rgba(242, 237, 244, 0) 0, rgba(242, 237, 244, 0) 170px, rgba(242, 237, 244, .55) 300px, rgba(242, 237, 244, .92) 400px, var(--page) 470px),
-      radial-gradient(90% 300px at 100% 10%, rgba(94, 58, 126, .6), transparent 70%),
-      linear-gradient(172deg, #a04263 0, #8e3d6c 150px, #743a77 280px, #5e3a7e 400px, var(--page) 520px);
-  }
+  .window::before { background: var(--grain), radial-gradient(90% 280px at 100% 0, rgba(216, 194, 150, .18), transparent 70%),
+    linear-gradient(180deg, #222a3f 0, #29314a 150px, #323a52 250px, #6f6d72 300px, #cdc5b9 345px, var(--page) 400px); }
 }
 @media (min-width: 981px) {
-  .window::before {
-    background: var(--grain),
-      linear-gradient(180deg, rgba(242, 237, 244, 0) 0, rgba(242, 237, 244, 0) 180px, rgba(242, 237, 244, .55) 340px, rgba(242, 237, 244, .92) 460px, var(--page) 600px),
-      radial-gradient(50% 360px at 100% 0, rgba(94, 58, 126, .55), transparent 70%),
-      linear-gradient(170deg, #a04263 0, #8e3d6c 200px, #723a77 360px, #5e3a7e 500px, var(--page) 640px);
-  }
-  /* barra laterale: la foto in verticale, con la stessa grana */
-  .topbar { background: var(--grain), radial-gradient(120% 40% at 0 0, rgba(255, 190, 215, .16), transparent 70%), linear-gradient(180deg, #a04263 0%, #8a3c6d 42%, #6c3a79 75%, #573879 100%);
-    box-shadow: inset -1px 0 0 rgba(255, 255, 255, .1), 18px 0 44px -30px rgba(60, 14, 70, .7); }
-  .nav-tab { color: rgba(255, 255, 255, .8); }
-  .nav-tab:hover:not(.on) { background: rgba(255, 255, 255, .1); }
-  .pc-me::before { background: rgba(255, 255, 255, .08); border-color: rgba(255, 255, 255, .16); }
+  .window::before { background: var(--grain), radial-gradient(45% 340px at 100% 0, rgba(216, 194, 150, .15), transparent 70%),
+    linear-gradient(180deg, #222a3f 0, #29314a 190px, #323a52 330px, #6f6d72 385px, #cdc5b9 435px, var(--page) 500px); }
+  /* barra laterale: blu notte profondo, filetto d'oro sul bordo */
+  .topbar { background: var(--grain), radial-gradient(130% 30% at 50% 0, rgba(216, 194, 150, .12), transparent 70%), linear-gradient(180deg, #262e45 0%, #1f2639 55%, #191f30 100%);
+    box-shadow: inset -1px 0 0 rgba(216, 194, 150, .22), 20px 0 46px -32px rgba(10, 12, 22, .8); }
+  .nav-tab { color: rgba(237, 230, 220, .74); }
+  .nav-tab:hover:not(.on) { background: rgba(237, 230, 220, .07); color: #fff; }
+  .nav-tab.on { color: var(--navy); text-shadow: none; }
+  .nav-tab.on .pc-ni { opacity: 1; }
+  .pc-me::before { background: rgba(237, 230, 220, .05); border-color: rgba(216, 194, 150, .2); }
+  .pc-me:hover::before { background: rgba(237, 230, 220, .09); }
+  .pc-me-name small { color: var(--gold-hi); opacity: .8; }
 }
 
-/* menu: bolla di vetro rosata */
-.nav-bubble { border-color: rgba(255, 255, 255, .55);
-  background: linear-gradient(140deg, rgba(255, 175, 210, .55), rgba(200, 90, 135, .5) 50%, rgba(120, 60, 140, .6));
-  box-shadow: 0 12px 26px -10px rgba(90, 20, 80, .65), inset 0 1px 1px rgba(255, 255, 255, .6), inset 0 -7px 12px -6px rgba(255, 210, 230, .35); }
+/* intestazione: sopratitolo in maiuscoletto oro, titolo avorio */
+.eyebrow { font-size: 12px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: var(--gold-hi); }
+.phead h1 { color: #f8f3ea; }
+.psub { color: rgba(237, 230, 220, .78); }
+@media (max-width: 560px) { .eyebrow { font-size: 11px; } }
+
+/* menu: barra di vetro blu notte, voce attiva in oro champagne */
+.nav-bubble { border-color: rgba(255, 245, 225, .55); background: var(--g-gold);
+  box-shadow: 0 10px 24px -10px rgba(120, 95, 50, .7), inset 0 1px 0 rgba(255, 250, 238, .7), inset 0 -6px 12px -6px rgba(124, 101, 56, .45); }
+.nav-tab.on { color: var(--navy); text-shadow: none; }
 @media (max-width: 980px) {
-  .nav::before { background: var(--grain), linear-gradient(120deg, rgba(120, 44, 92, .94), rgba(76, 40, 104, .94)) !important; border-color: rgba(255, 255, 255, .28) !important;
-    box-shadow: 0 22px 44px -22px rgba(50, 14, 64, .75), inset 0 1px 0 rgba(255, 255, 255, .18) !important; }
+  .nav::before { background: var(--grain), linear-gradient(180deg, rgba(41, 49, 74, .95), rgba(27, 33, 50, .96)) !important; border-color: rgba(216, 194, 150, .3) !important;
+    box-shadow: 0 24px 46px -22px rgba(10, 12, 22, .8), inset 0 1px 0 rgba(255, 255, 255, .08) !important; }
+  .nav-tab { color: rgba(237, 230, 220, .78); }
+  .window::after { background: linear-gradient(180deg, rgba(241, 236, 228, 0), rgba(241, 236, 228, .92) 45%, var(--page)); }
 }
 
-/* pulsanti principali: la sfumatura del logo */
-.btn.primary { background: var(--grad); color: #fff; box-shadow: 0 10px 22px -14px rgba(110, 30, 90, .9), inset 0 1px 0 rgba(255, 255, 255, .18); }
-.btn.primary:hover { box-shadow: 0 16px 28px -14px rgba(110, 30, 90, .95), inset 0 1px 0 rgba(255, 255, 255, .22); }
-.btn.white { color: var(--accent-deep); }
-.chip-f.on { background: var(--ink); border-color: var(--ink); }
-.pc-acts .chip-f { background: rgba(255, 255, 255, .16); border-color: rgba(255, 255, 255, .34); }
+/* pulsanti: principale blu notte con filo d'oro, bianco in testata con testo blu */
+.btn { border-color: rgba(41, 49, 74, .12); }
+.btn.primary { background: var(--g-navy); color: #f8f3ea; box-shadow: inset 0 0 0 1px rgba(216, 194, 150, .35), inset 0 1px 0 rgba(255, 255, 255, .08), 0 10px 22px -14px rgba(23, 28, 43, .9); }
+.btn.primary:hover { box-shadow: inset 0 0 0 1px rgba(216, 194, 150, .55), inset 0 1px 0 rgba(255, 255, 255, .1), 0 16px 28px -14px rgba(23, 28, 43, .95); }
+.btn.white { background: #fbf7f0; color: var(--navy); box-shadow: inset 0 0 0 1px rgba(216, 194, 150, .6), 0 12px 26px -16px rgba(0, 0, 0, .6); }
+.pc-acts .chip-f { background: rgba(237, 230, 220, .08); color: #f4ede2; border-color: rgba(216, 194, 150, .38); }
+.pc-acts .chip-f:hover { background: rgba(237, 230, 220, .14); }
+.chip-f.on { background: var(--navy); border-color: var(--navy); color: #f4ede2; }
 
-/* calendario, date e avatar */
-.pc-cal-d.sel { background: var(--grad); color: #fff; box-shadow: 0 12px 22px -12px rgba(110, 30, 90, .85); }
-.pc-cal-d.today:not(.sel) b { color: var(--accent); }
-.pc-day.big { background: var(--grain), var(--grad); box-shadow: 0 14px 26px -14px rgba(110, 30, 90, .9); }
-.pc-av { background: linear-gradient(140deg, #c25480, #6c3a79); }
-.pc-login-logo { background: var(--grain), var(--grad); box-shadow: 0 18px 34px -16px rgba(110, 30, 90, .85); }
-.pc-empty-i { color: var(--accent); }
-.pc-note { background: var(--grad-soft); color: var(--accent-deep); }
-.toast { background: rgba(42, 20, 52, .96); }
-.toast:not(.err) .toast-i { background: var(--grad); }
-.dlg { background: rgba(48, 16, 58, .48); }
-.busy { background: rgba(48, 16, 58, .3); }
+/* schede: avorio caldo, filetto d'oro sottile sugli indicatori */
+.kp { box-shadow: var(--shadow-card), inset 0 1px 0 rgba(255, 255, 255, .9); }
+.kp small { letter-spacing: .01em; }
+.card-h h3 { letter-spacing: -.012em; }
 
-/* ---------- splash: la foto del logo, senza bande ---------- */
-.pc-splash { background: var(--grain), radial-gradient(70% 55% at 50% 38%, rgba(255, 200, 225, .14), transparent 72%), linear-gradient(160deg, #a84466 0%, #8a3d6c 45%, #6a3a79 75%, #573879 100%); }
-.pc-sp-bloom { background: radial-gradient(closest-side, rgba(255, 215, 232, .2), rgba(255, 200, 225, .06) 45%, transparent 70%); }
-.pc-sp-line { background: linear-gradient(90deg, transparent, rgba(255, 225, 238, .8), transparent); }
-.pc-splash small { color: rgba(255, 236, 245, .72); }
-/* accesso: tutta la pagina con la sfumatura della foto, la scheda chiara ci galleggia sopra */
-.window:has(.pc-login)::before { background: var(--grain), radial-gradient(80% 50% at 50% 0, rgba(255, 200, 225, .16), transparent 70%), linear-gradient(160deg, #a84466 0%, #8a3d6c 45%, #6a3a79 75%, #573879 100%); }
-.window:has(.pc-login) .pc-login-card { background: rgba(255, 255, 255, .97); box-shadow: 0 40px 80px -30px rgba(40, 8, 50, .65), 0 0 0 1px rgba(255, 255, 255, .5); }
-.window:has(.pc-login) .pc-login-logo { box-shadow: 0 18px 34px -16px rgba(60, 10, 60, .8), 0 0 0 4px rgba(255, 255, 255, .9); }
+/* calendario, date, avatar */
+.pc-cal-d.sel { background: var(--g-navy); color: #f8f3ea; box-shadow: inset 0 0 0 1px rgba(216, 194, 150, .5), 0 12px 22px -12px rgba(23, 28, 43, .8); }
+.pc-cal-d.today:not(.sel) b { color: var(--gold-deep); }
+.pc-cal-d.today:not(.sel) { box-shadow: inset 0 0 0 1.5px rgba(173, 147, 103, .55); }
+.pc-day.big { background: var(--grain), var(--g-navy); color: #f8f3ea; box-shadow: inset 0 0 0 1px rgba(216, 194, 150, .45), 0 14px 26px -14px rgba(23, 28, 43, .85); }
+.pc-day.big small { color: var(--gold-hi) !important; opacity: 1; }
+.pc-av { background: var(--g-gold); color: var(--navy); }
+.pc-login-logo { background: var(--grain), var(--g-navy); box-shadow: inset 0 0 0 1px rgba(216, 194, 150, .45), 0 18px 34px -16px rgba(23, 28, 43, .8); }
+.pc-empty-i { color: var(--gold); }
+.pc-note { background: rgba(222, 202, 176, .35); color: var(--gold-deep); }
+.pc-hint { background: rgba(222, 202, 176, .3); }
+.kp-viz.kbars i { background: rgba(173, 147, 103, .22); }
+.kp-viz.kbars i.now { background: linear-gradient(180deg, #d8c296, #ad9367); box-shadow: 0 6px 14px -6px rgba(124, 101, 56, .6); }
+.pc-pp-bar i { background: linear-gradient(90deg, #d8c296, #ad9367); }
+.tbl tbody tr:hover { background: rgba(173, 147, 103, .06); }
+.pc-seg::before { box-shadow: 0 6px 14px -8px rgba(46, 122, 88, .7); }
+.toast { background: rgba(28, 34, 52, .97); color: #f4ede2; }
+.toast:not(.err) .toast-i { background: var(--g-gold); }
+.toast:not(.err) .toast-i svg { stroke: var(--navy); }
+.toast.err { background: rgba(140, 46, 33, .97); }
+.dlg { background: rgba(18, 22, 35, .5); }
+.busy { background: rgba(18, 22, 35, .28); }
+.pc-sync { opacity: 0; transition: opacity .3s ease; }
+.pc-sync.vis { opacity: 1; }
+.pc-sync.wait { animation: none; }
+.pc-sync.wait i { background: var(--gold-hi); box-shadow: 0 0 0 3px rgba(216, 194, 150, .25); }
+
+/* pressione nativa (classe .pressed messa dal codice dopo 70 ms di dito fermo) */
+button.row:active, .pc-tap:active, .tile:active, button.alert:active, .btn:active, .tool:active, .nav-tab:active, .pc-cal-d:active { transform: none; }
+.btn.pressed, .tool.pressed, .nav-tab.pressed, .pc-seg button.pressed { transform: scale(.97); transition: transform .1s var(--e-out); }
+button.row.pressed, .pc-tap.pressed, .tile.pressed, button.alert.pressed, .pc-cal-d.pressed { transform: scale(.985); transition: transform .1s var(--e-out); }
+
+/* splash: blu notte, luce d'oro dietro il logo, filo d'oro */
+.pc-splash { background: var(--grain), radial-gradient(65% 50% at 50% 40%, rgba(216, 194, 150, .16), transparent 72%), linear-gradient(180deg, #2a3250 0%, #222a3f 50%, #171c2b 100%); }
+.pc-sp-bloom { background: radial-gradient(closest-side, rgba(232, 210, 165, .18), rgba(216, 194, 150, .05) 45%, transparent 70%); }
+.pc-sp-word { color: #f8f3ea; }
+.pc-sp-line { background: linear-gradient(90deg, transparent, rgba(216, 194, 150, .9), transparent); }
+.pc-splash small { color: rgba(216, 194, 150, .85); }
+
+/* accesso: tutta la pagina blu notte, scheda avorio */
+.window:has(.pc-login)::before { background: var(--grain), radial-gradient(70% 45% at 50% 0, rgba(216, 194, 150, .16), transparent 70%), linear-gradient(180deg, #2a3250 0%, #222a3f 55%, #171c2b 100%); }
 .window:has(.pc-login)::after { display: none; }
+.window:has(.pc-login) .pc-login-card { background: linear-gradient(180deg, #fffdf9, #f7f2ea); box-shadow: 0 40px 90px -30px rgba(5, 7, 14, .8), inset 0 0 0 1px rgba(216, 194, 150, .4); }
+.pc-login-card h1 { color: var(--navy); }

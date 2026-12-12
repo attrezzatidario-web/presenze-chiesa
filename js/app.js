@@ -102,7 +102,6 @@ async function start() {
   setInterval(() => { if (!document.hidden) markActive(); }, 60000);
   document.addEventListener('visibilitychange', markActive);
   addEventListener('pagehide', markActive);
-  calmLogo();
   // aggiornamento automatico: quando si torna sull'app e ogni minuto mentre è aperta
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { runQueue(); sync(); } });
   addEventListener('online', () => { runQueue(); sync(); });
@@ -200,7 +199,12 @@ function setSaving() {
   const n = pending.length;
   const offline = navigator.onLine === false;
   const wait = waitingNet || offline;
-  el.hidden = !n && !offline;
+  // l'anello compare solo se il salvataggio dura più di 700 ms: niente lampi a ogni tocco
+  const show = !!n || offline;
+  clearTimeout(setSaving.t);
+  if (!show) { el.classList.remove('vis'); setSaving.t = setTimeout(() => { if (!pending.length && navigator.onLine !== false) el.hidden = true; }, 250); }
+  else if (el.hidden) { el.hidden = false; el.classList.remove('vis'); setSaving.t = setTimeout(() => el.classList.add('vis'), wait ? 0 : 700); }
+  else if (wait) el.classList.add('vis');
   el.classList.toggle('wait', wait);
   const txt = wait ? (n ? `Senza linea: ${n === 1 ? '1 modifica' : n + ' modifiche'} in attesa` : 'Senza linea') : 'Salvataggio sul foglio in corso';
   el.title = txt;
@@ -309,19 +313,6 @@ function watchUpdates() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) apply(); else check(); });
   setInterval(check, 15 * 60000);
   if (/[?&]v=\d+/.test(location.search)) history.replaceState(null, '', location.pathname + location.hash);
-}
-
-/* ---------- Logo della testata: si muove solo quando si vede e non si sta scorrendo ---------- */
-
-function calmLogo() {
-  const logo = $('.pc-hmark');
-  if (!logo) return;
-  let onScreen = true;
-  let t = 0;
-  const set = () => logo.classList.toggle('calm', !onScreen || document.hidden || logo.dataset.scroll === '1');
-  if ('IntersectionObserver' in window) new IntersectionObserver((es) => { onScreen = es[es.length - 1].isIntersecting; set(); }).observe(logo);
-  addEventListener('scroll', () => { if (logo.dataset.scroll !== '1') { logo.dataset.scroll = '1'; set(); } clearTimeout(t); t = setTimeout(() => { logo.dataset.scroll = ''; set(); }, 250); }, { passive: true });
-  document.addEventListener('visibilitychange', set);
 }
 
 /* ---------- Pulsante in attesa: anello che gira, niente doppio invio ---------- */
@@ -1573,8 +1564,22 @@ function settle(sel) {
     el.animate([{ opacity: 0, transform: 'translate3d(0, 8px, 0)' }, { opacity: 1, transform: 'none' }], { duration: 340, delay: Math.min(i, 4) * 40, easing: EASE, fill: 'backwards' });
   });
 }
-// su iPhone lo stato «premuto» (:active) si vede solo se la pagina ascolta i tocchi
-document.addEventListener('touchstart', () => {}, { passive: true });
+// pressione come nelle app native: l'effetto parte solo se il dito resta fermo un attimo,
+// così scorrendo un elenco le righe non tremano (con :active su iPhone ogni tocco le faceva sobbalzare)
+(() => {
+  const SEL = 'button, .pc-tap, [role=button]';
+  let el = null, x = 0, y = 0, t = 0;
+  const off = () => { clearTimeout(t); if (el) el.classList.remove('pressed'); el = null; };
+  addEventListener('pointerdown', (e) => {
+    off();
+    const target = e.target.closest?.(SEL);
+    if (!target || target.disabled) return;
+    el = target; x = e.clientX; y = e.clientY;
+    t = setTimeout(() => el && el.classList.add('pressed'), e.pointerType === 'touch' ? 70 : 0);
+  }, { passive: true });
+  addEventListener('pointermove', (e) => { if (el && Math.hypot(e.clientX - x, e.clientY - y) > 8) off(); }, { passive: true });
+  ['pointerup', 'pointercancel', 'scroll', 'blur'].forEach((ev) => addEventListener(ev, () => { if (el) setTimeout(off, 90); }, { passive: true, capture: true }));
+})();
 
 const ACTIONS = {
   'set-status': (el) => saveAssignmentOpt({ id: el.dataset.id, status: el.dataset.status },
