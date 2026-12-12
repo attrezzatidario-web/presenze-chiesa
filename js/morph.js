@@ -25,7 +25,11 @@ function syncAttrs(o, n) {
     }
   }
   for (const { name } of [...o.attributes]) {
-    if (!n.hasAttribute(name) && !(name === 'class' && KEEP.some((k) => o.classList.contains(k))) && name !== 'data-label') o.removeAttribute(name);
+    if (n.hasAttribute(name) || name === 'data-label') continue;
+    if (name === 'class' && KEEP.some((k) => o.classList.contains(k))) continue;
+    // ritardo d'entrata messo dal codice: resta, toglierlo non cambia nulla ma costringe a ridisegnare
+    if (name === 'style' && /^--rv-d:[^;]*;?$/.test(o.getAttribute('style').trim())) continue;
+    o.removeAttribute(name);
   }
 }
 

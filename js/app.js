@@ -509,12 +509,13 @@ function showApp() {
   render();
 }
 
+// stessa pagina già aperta: si aggiorna sul posto, senza rifare l'entrata (prima tutto lampeggiava)
 function go(id) {
   if (location.hash !== '#/' + id) location.hash = '#/' + id;
-  else render();
+  else render(routeFromHash() === current);
 }
 
-window.addEventListener('hashchange', () => state.me && render());
+window.addEventListener('hashchange', () => state.me && render(routeFromHash() === current));
 
 const TITLES = { turni: 'I miei turni', miei: 'I miei turni', calendario: 'Calendario', presenze: 'Presenze', gestione: 'Gestione', persone: 'Persone', ruoli: 'Ruoli', profilo: 'Profilo' };
 
@@ -541,10 +542,10 @@ function render(still = false) {
   }
   if (same && still) {
     // ridisegno dopo un salvataggio: stessa pagina, si cambia solo ciò che è diverso
-    main.classList.add('pc-still');
+    if (!main.classList.contains('pc-still')) main.classList.add('pc-still');
     try { morph(main, html); } catch (err) { console.error(err); main.innerHTML = html; }
     KIT.labels(main);
-    main.querySelectorAll('.rv').forEach((x) => x.classList.add('go'));
+    main.querySelectorAll('.rv:not(.go)').forEach((x) => x.classList.add('go'));
     KIT.barCaptions(main);
     return;
   }

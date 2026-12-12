@@ -953,3 +953,84 @@ button.row.pressed, .pc-tap.pressed, .tile.pressed, button.alert.pressed, .pc-ca
 .window:has(.pc-login)::after { display: none; }
 .window:has(.pc-login) .pc-login-card { background: linear-gradient(180deg, #fffdf9, #f7f2ea); box-shadow: 0 40px 90px -30px rgba(5, 7, 14, .8), inset 0 0 0 1px rgba(216, 194, 150, .4); }
 .pc-login-card h1 { color: var(--navy); }
+
+/* =====================================================================
+   v23: niente sfarfallii su iPhone.
+   - Le entrate non tengono più il loro effetto dopo la fine (prima restavano "appese" e,
+     al primo salvataggio, venivano tolte di colpo: il contenuto si ridisegnava e lampeggiava).
+   - Le entrate solo scorrono e sfumano: niente ingrandimenti né rotazioni, che a fine
+     animazione fanno ridisegnare testo e icone (il "salto" da sfocato a nitido).
+   - La pressione schiarisce appena invece di rimpicciolire.
+   ===================================================================== */
+.io .rv.go { animation-fill-mode: backwards; }
+@keyframes secIn { from { opacity: 0; transform: translate3d(0, 16px, 0); } to { opacity: 1; transform: none; } }
+@keyframes cardIn { from { opacity: 0; transform: translate3d(0, 12px, 0); } }
+@keyframes tileIn { from { opacity: 0; transform: translate3d(0, 8px, 0); } }
+@keyframes rowIn { from { opacity: 0; transform: translate3d(0, 6px, 0); } }
+@keyframes wordIn { from { opacity: 0; transform: translate3d(0, 55%, 0); } }
+@keyframes popIn { from { opacity: 0; } }
+@keyframes pcToolIn { from { opacity: 0; } }
+@keyframes pcEmptyIn { from { opacity: 0; transform: translate3d(0, 4px, 0); } }
+@keyframes pcToastIn { from { opacity: 0; transform: translate3d(-50%, 12px, 0); } }
+@keyframes pcToastOut { to { opacity: 0; transform: translate3d(-50%, 8px, 0); } }
+@keyframes pcCardOut { to { opacity: 0; transform: translate3d(0, 8px, 0); } }
+.btn.pressed, .tool.pressed, .nav-tab.pressed, .pc-seg button.pressed, button.row.pressed, .pc-tap.pressed, .tile.pressed, button.alert.pressed, .pc-cal-d.pressed { transform: none; }
+.btn.pressed, .tool.pressed, .pc-cal-d.pressed, button.row.pressed, .pc-tap.pressed, .tile.pressed, button.alert.pressed { opacity: .72; transition: opacity .08s linear; }
+.btn, .tool, .pc-cal-d, button.row, .pc-tap, .tile, button.alert { transition: opacity .25s ease, background-color .2s ease, box-shadow .2s ease, color .2s ease; }
+.pc-cal-d:hover, .btn.primary:hover, .btn:hover { transform: none; }
+
+/* ---------- accento senza oro: perla e platino su blu notte e avorio ---------- */
+:root {
+  --pearl: #f6f3ee; --plat: #c9ced8; --plat-2: #9aa1b0; --stone: #8a8478;
+  --accent: #29314a; --accent-2: #5a6380; --accent-deep: #1c2234; --accent-soft: rgba(41, 49, 74, .08);
+  --g-pearl: linear-gradient(180deg, #ffffff 0%, #f1ede6 100%);
+}
+.eyebrow { color: var(--plat); letter-spacing: .18em; }
+.pc-me-name small { color: var(--plat) !important; opacity: .75 !important; }
+.pc-splash small { color: rgba(220, 224, 232, .7); }
+.pc-sp-line { background: linear-gradient(90deg, transparent, rgba(236, 238, 244, .7), transparent); }
+.pc-splash { background: var(--grain), radial-gradient(60% 45% at 50% 40%, rgba(200, 210, 235, .1), transparent 72%), linear-gradient(180deg, #2a3250 0%, #222a3f 50%, #171c2b 100%); }
+.pc-sp-bloom { background: radial-gradient(closest-side, rgba(220, 228, 245, .12), rgba(220, 228, 245, .04) 45%, transparent 70%); }
+.window::before { background-blend-mode: normal; }
+.window:has(.pc-login)::before { background: var(--grain), radial-gradient(70% 45% at 50% 0, rgba(200, 210, 235, .1), transparent 70%), linear-gradient(180deg, #2a3250 0%, #222a3f 55%, #171c2b 100%); }
+.window:has(.pc-login) .pc-login-card { box-shadow: 0 40px 90px -30px rgba(5, 7, 14, .8), inset 0 0 0 1px rgba(255, 255, 255, .6); }
+@media (min-width: 981px) {
+  .topbar { background: var(--grain), radial-gradient(130% 30% at 50% 0, rgba(200, 210, 235, .07), transparent 70%), linear-gradient(180deg, #262e45 0%, #1f2639 55%, #191f30 100%);
+    box-shadow: inset -1px 0 0 rgba(255, 255, 255, .07), 20px 0 46px -32px rgba(10, 12, 22, .8); }
+  .pc-me::before { border-color: rgba(255, 255, 255, .1); }
+}
+/* testata: niente luce dorata, solo un riflesso freddo appena percettibile */
+.window::before { background: var(--grain), radial-gradient(60% 360px at 100% 0, rgba(190, 200, 225, .1), transparent 70%),
+  linear-gradient(180deg, #222a3f 0, #29314a 200px, #323a52 340px, #6f6d72 400px, #cdc5b9 450px, var(--page) 520px); }
+@media (max-width: 560px) { .window::before { background: var(--grain), radial-gradient(90% 280px at 100% 0, rgba(190, 200, 225, .1), transparent 70%),
+  linear-gradient(180deg, #222a3f 0, #29314a 150px, #323a52 250px, #6f6d72 300px, #cdc5b9 345px, var(--page) 400px); } }
+@media (min-width: 981px) { .window::before { background: var(--grain), radial-gradient(45% 340px at 100% 0, rgba(190, 200, 225, .09), transparent 70%),
+  linear-gradient(180deg, #222a3f 0, #29314a 190px, #323a52 330px, #6f6d72 385px, #cdc5b9 435px, var(--page) 500px); } }
+
+/* menu: voce attiva color perla con testo blu notte (come i controlli di iOS) */
+.nav-bubble { background: var(--g-pearl); border-color: rgba(255, 255, 255, .9); box-shadow: 0 10px 24px -12px rgba(5, 8, 18, .7), inset 0 -1px 0 rgba(41, 49, 74, .08); }
+@media (max-width: 980px) { .nav::before { border-color: rgba(255, 255, 255, .14) !important; } }
+
+/* pulsanti e dettagli: blu notte e perla, filetti chiari invece che dorati */
+.btn.primary { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .1), 0 10px 22px -14px rgba(23, 28, 43, .9); }
+.btn.primary:hover { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), 0 16px 28px -14px rgba(23, 28, 43, .95); }
+.btn.white { background: var(--g-pearl); box-shadow: 0 12px 26px -16px rgba(0, 0, 0, .6); }
+.pc-acts .chip-f { border-color: rgba(255, 255, 255, .24); background: rgba(255, 255, 255, .07); }
+.pc-cal-d.sel { box-shadow: 0 12px 22px -12px rgba(23, 28, 43, .8); }
+.pc-cal-d.today:not(.sel) b { color: var(--navy); }
+.pc-cal-d.today:not(.sel) { box-shadow: inset 0 0 0 1.5px rgba(41, 49, 74, .35); }
+.pc-day.big { box-shadow: 0 14px 26px -14px rgba(23, 28, 43, .85); }
+.pc-day.big small { color: var(--plat) !important; }
+.pc-av { background: linear-gradient(150deg, #3b4462, #232a40); color: var(--pearl); }
+.pc-login-logo { box-shadow: 0 18px 34px -16px rgba(23, 28, 43, .8); }
+.pc-empty-i { color: var(--navy); }
+.pc-note, .pc-hint { background: rgba(41, 49, 74, .06); color: var(--ink-2); }
+.kp-viz.kbars i { background: rgba(41, 49, 74, .14); }
+.kp-viz.kbars i.now { background: linear-gradient(180deg, #4a5372, #29314a); box-shadow: 0 6px 14px -6px rgba(23, 28, 43, .55); }
+.kp-viz.segs i.on { background: var(--seg, var(--navy)); }
+.pc-pp-bar i { background: linear-gradient(90deg, #5a6380, #29314a); }
+.tbl tbody tr:hover { background: rgba(41, 49, 74, .04); }
+.toast:not(.err) .toast-i { background: var(--g-pearl); }
+.toast:not(.err) .toast-i svg { stroke: var(--navy); }
+.pc-sync.wait i { background: var(--plat); box-shadow: 0 0 0 3px rgba(201, 206, 216, .22); }
+.fld input:focus, .fld select:focus, .fld textarea:focus { border-color: var(--navy); box-shadow: 0 0 0 3px rgba(41, 49, 74, .12); }

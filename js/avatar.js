@@ -162,11 +162,18 @@ function cheeks(i, skin) {
   return '';
 }
 
-let seq = 0;
+// id fisso per ogni avatar (ricavato dal suo codice): prima ogni disegno creava id nuovi, così a ogni
+// aggiornamento della pagina cambiavano i riferimenti di ritaglio e sfumatura e su iPhone gli avatar lampeggiavano
+function stableId(a) {
+  const str = KEYS.map((k) => a[k]).join('.');
+  let h = 5381;
+  for (let i = 0; i < str.length; i++) h = ((h * 33) ^ str.charCodeAt(i)) >>> 0;
+  return 'pa' + h.toString(36);
+}
 // disegna l'avatar: restituisce il codice SVG
 export function svg(input, { label = '' } = {}) {
   const a = typeof input === 'string' ? parse(input) || DEFAULT : { ...DEFAULT, ...input };
-  const id = 'pa' + (++seq);
+  const id = stableId(a);
   const skin = SKIN[a.sk], skinD = shade(skin, -.14), hc = HAIR_C[a.hc], shirt = SHIRT[a.sh];
   const [hBack, hFront] = hair(a.hs, hc);
   const bgc = BG[a.bg];
