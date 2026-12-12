@@ -578,7 +578,7 @@ html::before { content: none !important; animation: none !important; }
 .toast { animation-timing-function: var(--e-out); }
 
 /* ridisegno dopo un salvataggio: niente animazioni di entrata ripetute */
-.pc-still .rv, .pc-still .row, .pc-still .word, .pc-still .tile, .pc-still .tbl tbody tr, .pc-still .kp-viz i { animation: none !important; opacity: 1 !important; }
+.pc-still .row, .pc-still .word, .pc-still .tile, .pc-still .tbl tbody tr, .pc-still .kp-viz i { animation: none !important; opacity: 1 !important; }
 
 @media (prefers-reduced-motion: reduce) {
   .pc-splash *, .pc-sp-bloom, .pc-hmark * { animation: none !important; }
@@ -936,11 +936,6 @@ html, body { background: var(--head-1); }
 .pc-sync.wait { animation: none; }
 .pc-sync.wait i { background: var(--gold-hi); box-shadow: 0 0 0 3px rgba(216, 194, 150, .25); }
 
-/* pressione nativa (classe .pressed messa dal codice dopo 70 ms di dito fermo) */
-button.row:active, .pc-tap:active, .tile:active, button.alert:active, .btn:active, .tool:active, .nav-tab:active, .pc-cal-d:active { transform: none; }
-.btn.pressed, .tool.pressed, .nav-tab.pressed, .pc-seg button.pressed { transform: scale(.97); transition: transform .1s var(--e-out); }
-button.row.pressed, .pc-tap.pressed, .tile.pressed, button.alert.pressed, .pc-cal-d.pressed { transform: scale(.985); transition: transform .1s var(--e-out); }
-
 /* splash: blu notte, luce d'oro dietro il logo, filo d'oro */
 .pc-splash { background: var(--grain), radial-gradient(65% 50% at 50% 40%, rgba(216, 194, 150, .16), transparent 72%), linear-gradient(180deg, #2a3250 0%, #222a3f 50%, #171c2b 100%); }
 .pc-sp-bloom { background: radial-gradient(closest-side, rgba(232, 210, 165, .18), rgba(216, 194, 150, .05) 45%, transparent 70%); }
@@ -962,23 +957,6 @@ button.row.pressed, .pc-tap.pressed, .tile.pressed, button.alert.pressed, .pc-ca
      animazione fanno ridisegnare testo e icone (il "salto" da sfocato a nitido).
    - La pressione schiarisce appena invece di rimpicciolire.
    ===================================================================== */
-.io .rv.go { animation-fill-mode: backwards; }
-@keyframes secIn { from { opacity: 0; transform: translate3d(0, 16px, 0); } to { opacity: 1; transform: none; } }
-@keyframes cardIn { from { opacity: 0; transform: translate3d(0, 12px, 0); } }
-@keyframes tileIn { from { opacity: 0; transform: translate3d(0, 8px, 0); } }
-@keyframes rowIn { from { opacity: 0; transform: translate3d(0, 6px, 0); } }
-@keyframes wordIn { from { opacity: 0; transform: translate3d(0, 55%, 0); } }
-@keyframes popIn { from { opacity: 0; } }
-@keyframes pcToolIn { from { opacity: 0; } }
-@keyframes pcEmptyIn { from { opacity: 0; transform: translate3d(0, 4px, 0); } }
-@keyframes pcToastIn { from { opacity: 0; transform: translate3d(-50%, 12px, 0); } }
-@keyframes pcToastOut { to { opacity: 0; transform: translate3d(-50%, 8px, 0); } }
-@keyframes pcCardOut { to { opacity: 0; transform: translate3d(0, 8px, 0); } }
-.btn.pressed, .tool.pressed, .nav-tab.pressed, .pc-seg button.pressed, button.row.pressed, .pc-tap.pressed, .tile.pressed, button.alert.pressed, .pc-cal-d.pressed { transform: none; }
-.btn.pressed, .tool.pressed, .pc-cal-d.pressed, button.row.pressed, .pc-tap.pressed, .tile.pressed, button.alert.pressed { opacity: .72; transition: opacity .08s linear; }
-.btn, .tool, .pc-cal-d, button.row, .pc-tap, .tile, button.alert { transition: opacity .25s ease, background-color .2s ease, box-shadow .2s ease, color .2s ease; }
-.pc-cal-d:hover, .btn.primary:hover, .btn:hover { transform: none; }
-
 /* ---------- accento senza oro: perla e platino su blu notte e avorio ---------- */
 :root {
   --pearl: #f6f3ee; --plat: #c9ced8; --plat-2: #9aa1b0; --stone: #8a8478;
@@ -1034,3 +1012,35 @@ button.row.pressed, .pc-tap.pressed, .tile.pressed, button.alert.pressed, .pc-ca
 .toast:not(.err) .toast-i svg { stroke: var(--navy); }
 .pc-sync.wait i { background: var(--plat); box-shadow: 0 0 0 3px rgba(201, 206, 216, .22); }
 .fld input:focus, .fld select:focus, .fld textarea:focus { border-color: var(--navy); box-shadow: 0 0 0 3px rgba(41, 49, 74, .12); }
+
+/* =====================================================================
+   v24: la vera causa dello sfarfallio e il movimento morbido di prima.
+   Lo sfarfallio veniva dall'effetto «premuto»: dalla v20 righe, schede e celle reagivano al
+   tocco anche quando il dito iniziava a scorrere, e lampeggiavano a ogni scorrimento.
+   Ora sul telefono niente effetto premuto né sollevamento al passaggio; sul computer resta
+   solo con il mouse. Le entrate tornano quelle di prima, più lunghe e morbide.
+   ===================================================================== */
+@media (hover: none) {
+  .row:hover, .tile:hover, .btn:hover, .btn.primary:hover, .chip-f:hover, .pc-cal-d:hover, button.row:hover, .pc-tap:hover, button.alert:hover { transform: none !important; }
+  .row:hover { box-shadow: 0 0 0 1px var(--card-edge); }
+  .tile:hover { box-shadow: var(--shadow-card); }
+  .btn:active, .tool:active, .nav-tab:active, .pc-cal-d:active, button.row:active, .pc-tap:active, .tile:active, button.alert:active { transform: none !important; }
+}
+@media (hover: hover) and (pointer: fine) {
+  .btn:active, .tool:active { transform: scale(.98); transition: transform .12s var(--e-out); }
+}
+
+/* sezioni: entrata lunga e morbida (curva che rallenta dolcemente), cascata ampia */
+.io .rv.go { animation: secIn .9s cubic-bezier(.16, 1, .3, 1) both; animation-delay: var(--rv-d, 0ms); }
+.rv.nofx, .io .rv.go.nofx { animation: none !important; opacity: 1 !important; }
+@keyframes secIn { from { opacity: 0; transform: translate3d(0, 22px, 0) scale(.985); } to { opacity: 1; transform: none; } }
+@keyframes cardIn { from { opacity: 0; transform: translate3d(0, 16px, 0) scale(.98); } }
+@keyframes tileIn { from { opacity: 0; transform: translate3d(0, 10px, 0) scale(.985); } }
+@keyframes rowIn { from { opacity: 0; transform: translate3d(0, 8px, 0); } }
+@keyframes wordIn { from { opacity: 0; transform: translate3d(0, 60%, 0); } }
+.word { animation-duration: .8s; animation-timing-function: cubic-bezier(.16, 1, .3, 1); animation-delay: calc(60ms + var(--i, 0) * 60ms); }
+.row, .tile, .tbl tbody tr { animation-duration: .6s; animation-timing-function: cubic-bezier(.16, 1, .3, 1); animation-delay: calc(var(--n, var(--i, 0)) * 35ms); }
+.go .kp-viz.kbars i { animation-duration: .9s; animation-delay: calc(.3s + var(--i, 0) * 45ms); }
+.go .kp-viz.segs i.on { animation-duration: .6s; animation-delay: calc(.35s + var(--i, 0) * 35ms); }
+@keyframes pcToastIn { from { opacity: 0; transform: translate3d(-50%, 14px, 0) scale(.97); } }
+@keyframes popIn { from { opacity: 0; transform: scale(.92); } }

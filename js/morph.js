@@ -5,7 +5,7 @@
    cambi di stato si animano (colori, barre, selezioni) invece di saltare. */
 
 // classi aggiunte dal browser dopo il disegno: non vanno tolte
-const KEEP = ['go', 'all', 'hot'];
+const KEEP = ['go', 'all', 'hot', 'nofx'];
 
 function sameKind(a, b) {
   if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName) return false;

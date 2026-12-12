@@ -545,7 +545,9 @@ function render(still = false) {
     if (!main.classList.contains('pc-still')) main.classList.add('pc-still');
     try { morph(main, html); } catch (err) { console.error(err); main.innerHTML = html; }
     KIT.labels(main);
-    main.querySelectorAll('.rv:not(.go)').forEach((x) => x.classList.add('go'));
+    // sezioni nuove comparse con un aggiornamento: subito visibili, senza animazione;
+    // quelle già sullo schermo non si toccano (prima venivano «resettate» e lampeggiavano)
+    main.querySelectorAll('.rv:not(.go)').forEach((x) => x.classList.add('go', 'nofx'));
     KIT.barCaptions(main);
     return;
   }
@@ -1565,22 +1567,6 @@ function settle(sel) {
     el.animate([{ opacity: 0, transform: 'translate3d(0, 8px, 0)' }, { opacity: 1, transform: 'none' }], { duration: 340, delay: Math.min(i, 4) * 40, easing: EASE, fill: 'backwards' });
   });
 }
-// pressione come nelle app native: l'effetto parte solo se il dito resta fermo un attimo,
-// così scorrendo un elenco le righe non tremano (con :active su iPhone ogni tocco le faceva sobbalzare)
-(() => {
-  const SEL = 'button, .pc-tap, [role=button]';
-  let el = null, x = 0, y = 0, t = 0;
-  const off = () => { clearTimeout(t); if (el) el.classList.remove('pressed'); el = null; };
-  addEventListener('pointerdown', (e) => {
-    off();
-    const target = e.target.closest?.(SEL);
-    if (!target || target.disabled) return;
-    el = target; x = e.clientX; y = e.clientY;
-    t = setTimeout(() => el && el.classList.add('pressed'), e.pointerType === 'touch' ? 70 : 0);
-  }, { passive: true });
-  addEventListener('pointermove', (e) => { if (el && Math.hypot(e.clientX - x, e.clientY - y) > 8) off(); }, { passive: true });
-  ['pointerup', 'pointercancel', 'scroll', 'blur'].forEach((ev) => addEventListener(ev, () => { if (el) setTimeout(off, 90); }, { passive: true, capture: true }));
-})();
 
 const ACTIONS = {
   'set-status': (el) => saveAssignmentOpt({ id: el.dataset.id, status: el.dataset.status },

@@ -42,7 +42,7 @@
     // un solo ricalcolo dello stile invece di uno per sezione
     const io = rvIO = new IntersectionObserver(es => { const vis = es.filter(e => e.isIntersecting).map(e => e.target); if (!vis.length) return;
       vis.forEach(x => io.unobserve(x));
-      requestAnimationFrame(() => vis.forEach((x, k) => { const d = Math.min(k, 8) * 60; x.style.setProperty('--rv-d', d + 'ms'); if (x.classList.contains('go')) return; x.classList.add('go'); setTimeout(() => { count(x); onShow && onShow(x); }, d); })); },
+      requestAnimationFrame(() => vis.forEach((x, k) => { const d = Math.min(k, 8) * 80; x.style.setProperty('--rv-d', d + 'ms'); if (x.classList.contains('go')) return; x.classList.add('go'); setTimeout(() => { count(x); onShow && onShow(x); }, d); })); },
     { rootMargin: '0px 0px -8% 0px', threshold: .08 });
     items.forEach(x => io.observe(x));
     // ciò che è già sullo schermo compare comunque (scheda in sottofondo, scorrimenti bruschi)
@@ -64,7 +64,7 @@
     main.innerHTML = html;
     // entrata con le Web Animations: nessun ricalcolo forzato dell'impaginazione (prima: offsetWidth)
     if (!reduce && curKey && curKey !== key && main.animate) { if (main.__pg) main.__pg.cancel();
-      main.__pg = main.animate([{ opacity: 0, transform: `translate3d(${back ? -12 : 12}px, 0, 0)` }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.16, 1, .3, 1)' }); }
+      main.__pg = main.animate([{ opacity: 0, transform: `translate3d(${back ? -18 : 18}px, 0, 0)` }, { opacity: 1, transform: 'none' }], { duration: 560, easing: 'cubic-bezier(.16, 1, .3, 1)' }); }
     if (curKey !== key) scrollTo(0, back ? (scr[key] || 0) : 0);   // tornando indietro si ritrova il punto dell'elenco
     curKey = key; labels(main); navSync();
   }
