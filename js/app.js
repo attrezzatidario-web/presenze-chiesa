@@ -3,6 +3,7 @@ import { createApi } from './data/index.js';
 import { STATUS, PRESENCE, MIN_PASSWORD, checkAssignment, checkAssignmentDelete } from './data/rules.js';
 import { esc, fmtDate, todayISO, initials, uid } from './util.js';
 import * as AV from './avatar.js';
+import { morph } from './morph.js';
 
 // Grafica e movimento: kit/kit.js (window.KIT), caricato prima di questo file.
 const KIT = window.KIT;
@@ -43,6 +44,20 @@ function saveCache() {
     localStorage.setItem(CACHE_KEY, JSON.stringify(data));
   } catch { /* memoria piena: si va avanti senza */ }
 }
+// dati dal foglio o dalla memoria del telefono: si scartano le righe incomplete,
+// così una cella vuota o sbagliata nel foglio non blocca l'app
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+function clean(data) {
+  const arr = (x) => (Array.isArray(x) ? x.filter((y) => y && typeof y === 'object' && y.id) : []);
+  const out = {};
+  out.users = arr(data.users).map((u) => ({ ...u, name: String(u.name || u.username || '?'), roleIds: Array.isArray(u.roleIds) ? u.roleIds : [] }));
+  out.roles = arr(data.roles).map((r) => ({ ...r, name: String(r.name || 'Ruolo'), color: /^#[0-9a-f]{3,8}$/i.test(r.color || '') ? r.color : '#14917f' }));
+  out.events = arr(data.events).filter((e) => DATE_RE.test(e.date || '')).map((e) => ({ ...e, title: String(e.title || 'Servizio'), time: String(e.time || ''), needs: e.needs && typeof e.needs === 'object' ? e.needs : {} }));
+  out.assignments = arr(data.assignments).filter((a) => a.eventId && a.roleId);
+  out.away = arr(data.away).filter((a) => DATE_RE.test(a.from || '') && DATE_RE.test(a.to || ''));
+  return out;
+}
+
 function readJSON(key, fallback) {
   try { return JSON.parse(localStorage.getItem(key) || 'null') ?? fallback; } catch { return fallback; }
 }
@@ -59,7 +74,9 @@ async function start() {
   await api.init().catch(() => {});
   if (cached?.me) {
     // dati salvati: si apre subito, poi si aggiornano
-    DATA_KEYS.forEach((k) => { state[k] = cached[k] || []; });
+    const c = clean(cached);
+    DATA_KEYS.forEach((k) => { state[k] = c[k]; });
+    touchData();
     state.me = cached.me;
     state.stamp = cached.stamp || '';
     state.full = !!cached.full;
@@ -84,6 +101,7 @@ async function start() {
   // aggiornamento automatico: quando si torna sull'app e ogni minuto mentre è aperta
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { runQueue(); sync(); } });
   addEventListener('online', () => { runQueue(); sync(); });
+  addEventListener('offline', setSaving);
   setInterval(() => { if (!document.hidden) sync(); }, 60000);
 }
 
@@ -108,7 +126,9 @@ async function refresh(draw = true) {
   const data = await api.loadAll({ since: state.stamp, full: state.full });
   if (data.same) return; // niente di nuovo sul foglio
   const before = JSON.stringify(DATA_KEYS.map((k) => state[k]));
-  DATA_KEYS.forEach((k) => { state[k] = data[k] || []; });
+  const c = clean(data);
+  DATA_KEYS.forEach((k) => { state[k] = c[k]; });
+  touchData();
   state.stamp = data.stamp || '';
   const fresh = state.users.find((u) => u.id === state.me.id);
   const wasMust = state.me.mustChange;
@@ -161,12 +181,20 @@ function saveQueue() {
   try { localStorage.setItem(QUEUE_KEY, JSON.stringify(pending.filter((o) => !o.mem))); } catch { /* memoria piena */ }
 }
 
+// indicatore in testata: anello che gira mentre salva; senza linea diventa una piccola etichetta
 function setSaving() {
   const el = $('#pc-sync');
   if (!el) return;
-  el.hidden = !pending.length;
-  el.classList.toggle('wait', waitingNet);
-  el.title = waitingNet ? `${pending.length === 1 ? '1 modifica' : pending.length + ' modifiche'} in attesa di linea` : 'Salvataggio sul foglio in corso';
+  const n = pending.length;
+  const offline = navigator.onLine === false;
+  const wait = waitingNet || offline;
+  el.hidden = !n && !offline;
+  el.classList.toggle('wait', wait);
+  const txt = wait ? (n ? `Senza linea: ${n === 1 ? '1 modifica' : n + ' modifiche'} in attesa` : 'Senza linea') : 'Salvataggio sul foglio in corso';
+  el.title = txt;
+  el.setAttribute('aria-label', txt);
+  const b = $('b', el);
+  if (b) b.textContent = wait ? (n ? `${n} in attesa` : 'Senza linea') : '';
 }
 
 /**
@@ -180,6 +208,7 @@ function mutate(local, op, okMsg) {
     KIT.toast(ex.message, true);
     return false;
   }
+  touchData();
   render(true);
   saveCache();
   if (okMsg) KIT.toast(okMsg);
@@ -256,6 +285,57 @@ function watchUpdates() {
   if (/[?&]v=\d+/.test(location.search)) history.replaceState(null, '', location.pathname + location.hash);
 }
 
+/* ---------- Pulsante in attesa: anello che gira, niente doppio invio ---------- */
+
+function working(btn, on) {
+  if (!btn) return;
+  btn.disabled = on;
+  btn.classList.toggle('is-busy', on);
+  if (on) btn.setAttribute('aria-busy', 'true'); else btn.removeAttribute('aria-busy');
+}
+
+// campo password con il pulsante per vedere cosa si è scritto
+const pwField = (label, name, auto, extra = '') => `<label class="fld pc-pw"><small>${label}</small><span class="pc-pw-in"><input name="${name}" type="password" autocomplete="${auto}" required ${extra}><button type="button" class="pc-eye" data-eye aria-label="Mostra la password" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/><path class="pc-eye-x" d="m4 4 16 16"/></svg></button></span></label>`;
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-eye]');
+  if (!b) return;
+  e.preventDefault();
+  const input = b.parentElement.querySelector('input');
+  const show = input.type === 'password';
+  input.type = show ? 'text' : 'password';
+  b.setAttribute('aria-pressed', String(show));
+  b.setAttribute('aria-label', show ? 'Nascondi la password' : 'Mostra la password');
+  b.classList.toggle('on', show);
+}, true);
+
+function showErr(el, msg) {
+  el.textContent = msg;
+  el.hidden = false;
+  el.classList.remove('in'); void el.offsetWidth; el.classList.add('in');
+}
+
+// controlli dei moduli in italiano e con la grafica dell'app, al posto del fumetto del browser
+let invalidShown = false;
+document.addEventListener('invalid', (e) => {
+  e.preventDefault();
+  const el = e.target;
+  el.setAttribute('aria-invalid', 'true');
+  el.addEventListener('input', () => el.removeAttribute('aria-invalid'), { once: true });
+  if (invalidShown) return;
+  invalidShown = true;
+  setTimeout(() => { invalidShown = false; }, 0);
+  const label = (el.closest('label')?.querySelector('small')?.textContent || 'questo campo').replace(/\s*\(.*\)$/, '');
+  const v = el.validity;
+  const msg = v.valueMissing ? `Compila il campo «${label}».`
+    : v.tooShort ? `«${label}»: servono almeno ${el.minLength} caratteri (ora ${el.value.length}).`
+      : v.typeMismatch && el.type === 'email' ? 'L\'indirizzo email non è valido.'
+        : v.rangeUnderflow || v.rangeOverflow ? `«${label}»: valore fuori dai limiti.`
+          : `Controlla il campo «${label}».`;
+  const err = el.form?.querySelector('.pc-err');
+  if (err) showErr(err, msg); else KIT.toast(msg, true);
+  try { el.focus({ preventScroll: false }); } catch { /* niente */ }
+}, true);
+
 /* ---------- Finestra di conferma con la grafica dell'app ---------- */
 
 function ask(text, { ok = 'Conferma', danger = false, alt = '' } = {}) {
@@ -276,12 +356,28 @@ function ask(text, { ok = 'Conferma', danger = false, alt = '' } = {}) {
 
 /* ---------- Dati di comodo ---------- */
 
-const roleById = (id) => state.roles.find((r) => r.id === id);
-const userById = (id) => state.users.find((u) => u.id === id);
-const eventById = (id) => state.events.find((e) => e.id === id);
+// ricerche per id con indici (prima ogni ricerca scorreva tutto l'elenco: con un anno di storico
+// la panoramica faceva decine di migliaia di confronti a ogni ridisegno)
+const IDX = new Map();
+function indexOf(key, list, keyFn) {
+  const c = IDX.get(key);
+  if (c && c.list === list && c.len === list.length && c.ver === dataVer) return c.map;
+  const map = new Map();
+  list.forEach((x) => { const k = keyFn(x); if (keyFn.multi) { let g = map.get(k); if (!g) map.set(k, g = []); g.push(x); } else map.set(k, x); });
+  IDX.set(key, { list, len: list.length, ver: dataVer, map });
+  return map;
+}
+let dataVer = 0;
+const touchData = () => { dataVer++; };
+const byId = (x) => x.id;
+const byEvent = Object.assign((a) => a.eventId, { multi: true });
+const roleById = (id) => indexOf('roles', state.roles, byId).get(id);
+const userById = (id) => indexOf('users', state.users, byId).get(id);
+const eventById = (id) => indexOf('events', state.events, byId).get(id);
+const assignOfEvent = (id) => indexOf('aev', state.assignments, byEvent).get(id) || [];
 const isPast = (ev) => ev.date < todayISO();
 const sortEvents = (list, desc = false) => [...list].sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time) * (desc ? -1 : 1));
-const slotsOf = (ev, roleId) => state.assignments.filter((a) => a.eventId === ev.id && a.roleId === roleId);
+const slotsOf = (ev, roleId) => assignOfEvent(ev.id).filter((a) => a.roleId === roleId);
 const activeCount = (list) => list.filter((a) => a.status !== STATUS.RIFIUTATO).length;
 const neededRoles = (ev) => Object.keys(ev.needs || {}).filter((rid) => roleById(rid) && Number(ev.needs[rid]) > 0);
 const firstName = (name) => String(name || '').split(' ')[0];
@@ -295,7 +391,16 @@ function openSlots(ev) {
 const roleTag = (role) => (role ? `<span class="pc-role" style="--c:${esc(role.color)}"><i></i>${esc(role.name)}</span>` : '');
 const STATUS_TXT = { assegnato: 'Da confermare', confermato: 'Confermato', rifiutato: 'Non disponibile' };
 const STATUS_CHIP = { assegnato: 'warn', confermato: 'ok', rifiutato: 'bad' };
-const empty = (txt) => `<p class="pc-empty">${txt}</p>`;
+const EMPTY_ICONS = {
+  ok: '<circle cx="12" cy="12" r="8.5"/><path d="m8.5 12.2 2.4 2.4 4.6-4.8"/>',
+  cal: '<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+  bell: '<path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 1.5H5z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/>',
+  people: '<circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19c.6-3.3 2.8-5 5.5-5s4.9 1.7 5.5 5"/><circle cx="16.8" cy="9.5" r="2.5"/><path d="M15.6 14.2c2.6-.3 4.4 1.2 4.9 4.3"/>',
+  tag: '<path d="M3.5 12.2V4.5a1 1 0 0 1 1-1h7.7l8.3 8.3-8.7 8.7z"/><circle cx="8" cy="8" r="1.4"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/>',
+};
+// stato vuoto: icona leggera, una frase chiara e, se serve, il passo successivo
+const empty = (txt, icon = 'ok', action = '') => `<div class="pc-empty"><i class="pc-empty-i" aria-hidden="true"><svg viewBox="0 0 24 24">${EMPTY_ICONS[icon] || EMPTY_ICONS.ok}</svg></i><p>${txt}</p>${action}</div>`;
 const phead = (eyebrow, title, sub, extra = '') => `<section class="phead"><p class="eyebrow">${eyebrow}</p><h1>${words(title)}</h1>${sub ? `<p class="psub">${sub}</p>` : ''}${extra}</section>`;
 
 /* ---------- Navigazione ---------- */
@@ -332,10 +437,10 @@ function renderMustChange() {
         <img src="assets/logo.png" alt="" class="pc-login-logo">
         <h1>Scegli una password nuova</h1>
         <p class="muted">Ciao ${esc(firstName(state.me.name))}! Per proteggere i dati della chiesa serve una password tua, di almeno ${MIN_PASSWORD} caratteri.</p>
-        <label class="fld"><small>Password attuale</small><input name="old" type="password" autocomplete="current-password" required></label>
-        <label class="fld"><small>Nuova password</small><input name="new" type="password" autocomplete="new-password" required minlength="${MIN_PASSWORD}"></label>
-        <label class="fld"><small>Ripeti la nuova password</small><input name="again" type="password" autocomplete="new-password" required minlength="${MIN_PASSWORD}"></label>
-        <p class="pc-err" hidden></p>
+        ${pwField('Password attuale', 'old', 'current-password')}
+        ${pwField('Nuova password', 'new', 'new-password', `minlength="${MIN_PASSWORD}"`)}
+        ${pwField('Ripeti la nuova password', 'again', 'new-password', `minlength="${MIN_PASSWORD}"`)}
+        <p class="pc-err" role="alert" hidden></p>
         <button class="btn primary">Salva e continua</button>
         <button type="button" class="btn" data-act="logout">Esci</button>
       </form>
@@ -344,10 +449,10 @@ function renderMustChange() {
     e.preventDefault();
     const f = new FormData(e.target);
     const err = $('.pc-err', e.target);
-    const btn = $('button', e.target);
+    const btn = $('.btn.primary', e.target);
     err.hidden = true;
-    if (f.get('new') !== f.get('again')) { err.textContent = 'Le due password nuove non coincidono.'; err.hidden = false; return; }
-    btn.disabled = true;
+    if (f.get('new') !== f.get('again')) { showErr(err, 'Le due password nuove non coincidono.'); return; }
+    working(btn, true);
     try {
       await api.changePassword(f.get('old'), f.get('new'));
       state.me.mustChange = false;
@@ -358,10 +463,9 @@ function renderMustChange() {
       KIT.toast('Password salvata, grazie!');
       showApp();
     } catch (ex) {
-      err.textContent = ex.message;
-      err.hidden = false;
+      showErr(err, ex.net ? 'Senza linea: riprova appena torna il segnale.' : ex.message);
     } finally {
-      btn.disabled = false;
+      working(btn, false);
     }
   });
 }
@@ -382,20 +486,36 @@ function go(id) {
 
 window.addEventListener('hashchange', () => state.me && render());
 
+const TITLES = { turni: 'I miei turni', miei: 'I miei turni', calendario: 'Calendario', presenze: 'Presenze', gestione: 'Gestione', persone: 'Persone', ruoli: 'Ruoli', profilo: 'Profilo' };
+
 function render(still = false) {
   const route = routeFromHash();
   const same = route === current;
   const back = ORDER.indexOf(route) < ORDER.indexOf(current);
   const navId = NAV_OF[route] || route;
-  document.querySelectorAll('.nav-tab').forEach((t) => t.classList.toggle('on', t.dataset.go === navId));
+  document.querySelectorAll('.nav-tab').forEach((t) => {
+    const on = t.dataset.go === navId;
+    t.classList.toggle('on', on);
+    if (on) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current');
+  });
   $('.pc-me').classList.toggle('on', route === 'profilo');
-  const html = VIEWS[route]();
+  document.title = `${route === 'turni' && state.me.isAdmin ? 'Panoramica' : TITLES[route]} · Presenze`;
+  touchData();
+  let html;
+  try {
+    html = VIEWS[route]();
+  } catch (err) {
+    // una pagina che non si riesce a disegnare non lascia lo schermo bianco
+    console.error(err);
+    html = errorView();
+  }
   if (same && still) {
-    // ridisegno dopo un salvataggio: stessa pagina, nessuna animazione di entrata
-    if (main.innerHTML === html) return;
+    // ridisegno dopo un salvataggio: stessa pagina, si cambia solo ciò che è diverso
     main.classList.add('pc-still');
-    KIT.page(main, route, html, false);
+    try { morph(main, html); } catch (err) { console.error(err); main.innerHTML = html; }
+    KIT.labels(main);
     main.querySelectorAll('.rv').forEach((x) => x.classList.add('go'));
+    KIT.barCaptions(main);
     return;
   }
   main.classList.remove('pc-still');
@@ -404,6 +524,12 @@ function render(still = false) {
   KIT.reveal(main);
   KIT.barCaptions(main);
   requestAnimationFrame(() => KIT.navSync());
+}
+
+function errorView() {
+  return `${phead('Ops', 'Qualcosa non torna', 'Non riesco a mostrare questa pagina con i dati che ho')}
+    <div class="card pc-error rv">${empty('Probabilmente una riga del foglio Google è incompleta. Riprova: se succede ancora, ricarica i dati dal foglio.', 'bell',
+    '<div class="pc-btns"><button type="button" class="btn sm" data-go="turni">Torna all\'inizio</button><button type="button" class="btn sm primary" data-act="reload-data">Ricarica i dati</button></div>')}</div>`;
 }
 
 /* ---------- Accesso ---------- */
@@ -418,8 +544,8 @@ function renderLogin() {
         <h1>${esc(CONFIG.appName)}</h1>
         <p class="muted">Accedi per vedere i tuoi turni</p>
         <label class="fld"><small>Nome utente</small><input name="username" autocomplete="username" required autocapitalize="none" spellcheck="false"></label>
-        <label class="fld"><small>Password</small><input name="password" type="password" autocomplete="current-password" required></label>
-        <p class="pc-err" hidden></p>
+        ${pwField('Password', 'password', 'current-password')}
+        <p class="pc-err" role="alert" hidden></p>
         <button class="btn primary">Accedi</button>
         ${api.mode === 'local' ? '<p class="pc-hint">Modalità demo · amministratore <b>admin</b> / <b>admin</b> · utenti <b>marco</b>, <b>giulia</b>, <b>luca</b>, <b>sara</b> con password <b>demo</b></p>' : ''}
       </form>
@@ -428,8 +554,9 @@ function renderLogin() {
     e.preventDefault();
     const f = new FormData(e.target);
     const err = $('.pc-err', e.target);
-    const btn = $('button', e.target);
-    btn.disabled = true;
+    const btn = $('.btn.primary', e.target);
+    err.hidden = true;
+    working(btn, true);
     try {
       state.stamp = ''; state.full = false;
       state.me = await api.login(f.get('username'), f.get('password'));
@@ -437,12 +564,14 @@ function renderLogin() {
       history.replaceState(null, '', '#/turni');
       enter();
     } catch (ex) {
-      err.textContent = ex.message;
-      err.hidden = false;
+      showErr(err, ex.net ? 'Nessuna connessione: controlla la linea e riprova.' : ex.message);
+      $('[name=password]', e.target).select();
     } finally {
-      btn.disabled = false;
+      working(btn, false);
     }
   });
+  const u = $('[name=username]');
+  if (u && matchMedia('(hover: hover)').matches) u.focus();
 }
 
 /* ---------- Pagine ---------- */
@@ -500,7 +629,7 @@ function personal() {
           ${a.status !== STATUS.CONFERMATO ? `<button type="button" class="btn sm primary" data-act="set-status" data-id="${a.id}" data-status="confermato">Confermo</button>` : ''}
           ${a.status !== STATUS.RIFIUTATO ? `<button type="button" class="btn sm" data-act="set-status" data-id="${a.id}" data-status="rifiutato">Non posso</button>` : ''}
         </span>
-      </div>`).join('') : empty('Nessun turno in programma.');
+      </div>`).join('') : empty('Nessun turno in programma. Quando ti assegnano un servizio lo trovi qui.', 'cal');
 
     const byEvent = [];
     open.forEach((o) => { let g = byEvent.find((x) => x.ev === o.ev); if (!g) byEvent.push(g = { ev: o.ev, items: [] }); g.items.push(o); });
@@ -508,7 +637,7 @@ function personal() {
       <div class="row pc-open" style="--n:${n}">
         <span class="pc-open-h"><b>${esc(ev.title)}</b><small>${esc(when(ev))}</small></span>
         ${items.map(({ rid, free, instead }) => `<span class="pc-open-r"><span>${roleTag(roleById(rid))}<small>${instead.length ? `serve un sostituto per ${esc(instead.join(', '))}` : plural(free, 'posto libero', 'posti liberi')}</small></span><button type="button" class="btn sm primary" data-act="volunteer" data-event="${ev.id}" data-role="${rid}">Mi offro</button></span>`).join('')}
-      </div>`).join('') : empty('Tutti i turni dei tuoi ruoli sono coperti.');
+      </div>`).join('') : empty('Tutti i turni dei tuoi ruoli sono coperti.', 'ok');
 
     const weekday = fmtDate(todayISO(), { weekday: 'long' });
     return `
@@ -620,6 +749,7 @@ function greeting() {
   return h < 13 ? 'Buongiorno' : h < 18 ? 'Buon pomeriggio' : 'Buonasera';
 }
 function coverBar(c) {
+  if (!c.need) return '<small class="pc-cov-n none">nessun ruolo</small>';
   const pct = c.need ? c.filled / c.need : 1;
   return `<span class="pc-cov" title="${c.filled} su ${c.need} posti coperti"><i class="ok" style="--p:${c.need ? c.confirmed / c.need : 0}"></i><i class="warn" style="--p:${c.need ? (c.filled - c.confirmed) / c.need : 0}"></i></span><small class="pc-cov-n ${pct >= 1 ? 'full' : ''}">${c.filled}/${c.need}</small>`;
 }
@@ -650,7 +780,7 @@ function dashboard() {
 
   // prossimo servizio
   const nx = upcoming[0];
-  let nextHtml = empty('Nessun servizio in programma. Crea un evento dal calendario.');
+  let nextHtml = empty('Nessun servizio in programma.', 'cal', '<button type="button" class="btn sm primary" data-act="new-event">+ Nuovo evento</button>');
   if (nx) {
     const c = coverage(nx);
     const roles = neededRoles(nx).map((rid) => {
@@ -727,12 +857,12 @@ function dashboard() {
       <div class="kp good rv"><small>Presenza 8 settimane</small><b>${marked ? Math.round((pres / marked) * 100) + '%' : '—'}</b><span class="kp-s">${pres} presenti su ${marked} segnati</span>${bars(weeksPres, (i) => (i === 7 ? 'questa settimana' : `${7 - i} sett. fa`), ['presenza', 'presenze'])}</div>
     </div>
     <div class="pc-dash">
-      <div class="card rv pc-nx"><div class="card-h"><h3>Prossimo servizio</h3>${nx ? `<span class="chip ${coverage(nx).open ? 'bad' : 'ok'}">${coverage(nx).open ? plural(coverage(nx).open, 'posto scoperto', 'posti scoperti') : 'completo'}</span>` : ''}</div>${nextHtml}</div>
+      <div class="card rv pc-nx"><div class="card-h"><h3>Prossimo servizio</h3>${nx ? (coverage(nx).need ? `<span class="chip ${coverage(nx).open ? 'bad' : 'ok'}">${coverage(nx).open ? plural(coverage(nx).open, 'posto scoperto', 'posti scoperti') : 'completo'}</span>` : '<span class="chip">nessun ruolo</span>') : ''}</div>${nextHtml}</div>
       <div class="card rv"><div class="card-h"><h3>Avvisi</h3>${alerts.length ? `<span class="chip ${alerts.some((x) => x[0] === 'bad') ? 'bad' : 'warn'}">${alerts.length}</span>` : '<span class="chip ok">tutto a posto</span>'}</div>
-        ${alertsHtml ? `<div class="alerts pc-alerts">${alertsHtml}</div>${alerts.length > 4 ? `<button type="button" class="cmore" data-cmore><span>Mostra tutti (${alerts.length})</span><span>Mostra meno</span></button>` : ''}` : empty('Nessun avviso: i prossimi servizi sono organizzati.')}</div>
+        ${alertsHtml ? `<div class="alerts pc-alerts">${alertsHtml}</div>${alerts.length > 4 ? `<button type="button" class="cmore" data-cmore><span>Mostra tutti (${alerts.length})</span><span>Mostra meno</span></button>` : ''}` : empty('Nessun avviso: i prossimi servizi sono organizzati.', 'bell')}</div>
       <div class="card rv"><div class="card-h"><h3>Prossimi servizi</h3><span class="muted small">tocca per organizzare</span></div>
-        ${list ? `<div class="rows">${list}</div>${upcoming.length > 5 ? `<button type="button" class="cmore" data-cmore><span>Mostra tutti (${Math.min(8, upcoming.length)})</span><span>Mostra meno</span></button>` : ''}` : empty('Nessun servizio in programma.')}</div>
-      <div class="card rv"><div class="card-h"><h3>Copertura per ruolo</h3><span class="muted small">prossimi 30 giorni</span></div>${rolesHtml || empty('Nessun ruolo richiesto nei prossimi 30 giorni.')}</div>
+        ${list ? `<div class="rows">${list}</div>${upcoming.length > 5 ? `<button type="button" class="cmore" data-cmore><span>Mostra tutti (${Math.min(8, upcoming.length)})</span><span>Mostra meno</span></button>` : ''}` : empty('Nessun servizio in programma.', 'cal')}</div>
+      <div class="card rv"><div class="card-h"><h3>Copertura per ruolo</h3><span class="muted small">prossimi 30 giorni</span></div>${rolesHtml || empty('Nessun ruolo richiesto nei prossimi 30 giorni.', 'tag')}</div>
       <div class="card rv"><div class="card-h"><h3>Chi serve di più</h3><span class="muted small">ultimi 90 giorni</span></div>${peopleHtml}</div>
     </div>`;
 }
@@ -767,7 +897,7 @@ function calendarView() {
       return `<i class="${cls}"></i>`;
     }).join('');
     const label = evs.length ? `<span class="pc-cal-ev">${esc(evs[0].title)}${evs.length > 1 ? ` +${evs.length - 1}` : ''}</span>` : '';
-    grid += `<button type="button" class="pc-cal-d ${out ? 'out' : ''} ${iso === today ? 'today' : ''} ${iso === state.calDay ? 'sel' : ''} ${evs.length ? 'has' : ''} ${evs.some((e) => mine.has(e.id)) ? 'mine' : ''}" data-act="pick-day" data-date="${iso}" aria-label="${esc(fmtDate(iso))}${evs.length ? ', ' + plural(evs.length, 'evento', 'eventi') : ''}">
+    grid += `<button type="button" class="pc-cal-d ${out ? 'out' : ''} ${iso === today ? 'today' : ''} ${iso === state.calDay ? 'sel' : ''} ${evs.length ? 'has' : ''} ${evs.some((e) => mine.has(e.id)) ? 'mine' : ''}" data-act="pick-day" data-date="${iso}" ${iso === today ? 'aria-current="date"' : ''} aria-pressed="${iso === state.calDay}" aria-label="${esc(fmtDate(iso))}${evs.length ? ', ' + plural(evs.length, 'evento', 'eventi') : ''}">
       <b>${d.getDate()}</b>${dots ? `<span class="pc-cal-dots">${dots}</span>` : ''}${label}</button>`;
   }
   const monthName = first.toLocaleDateString('it-IT', { month: 'long', year: 'numeric' });
@@ -777,7 +907,7 @@ function calendarView() {
   const dayEvents = sortEvents(byDate[state.calDay] || []);
   const dayTitle = fmtDate(state.calDay, { weekday: 'long', day: 'numeric', month: 'long' });
   const dayHtml = dayEvents.length ? dayEvents.map((ev, n) => eventCard(ev, n)).join('')
-    : `<div class="card pc-day-empty">${empty(`Nessun evento ${state.calDay === today ? 'oggi' : 'in questo giorno'}.`)}</div>`;
+    : `<div class="card pc-day-empty rv">${empty(`Nessun evento ${state.calDay === today ? 'oggi' : 'in questo giorno'}.`, 'sun')}</div>`;
 
   const others = monthEvents.filter((e) => e.date !== state.calDay).map((ev, n) => {
     const c = coverage(ev);
@@ -879,9 +1009,9 @@ const VIEWS2 = {
         <h4>${esc(ev.title)} <small>· ${esc(fmtDate(ev.date))}</small></h4>
         ${list.length ? list.map((a) => `<div class="pc-mark-row">
             <span class="pc-mark-who"><b>${esc(userById(a.userId)?.name || 'Utente rimosso')}</b>${roleTag(roleById(a.roleId))}</span>
-            <span class="pc-seg">
-              <button type="button" class="${a.presence === PRESENCE.PRESENTE ? 'on ok' : ''}" data-act="presence" data-id="${a.id}" data-value="presente">Presente</button>
-              <button type="button" class="${a.presence === PRESENCE.ASSENTE ? 'on bad' : ''}" data-act="presence" data-id="${a.id}" data-value="assente">Assente</button>
+            <span class="pc-seg" role="group" aria-label="Presenza di ${esc(userById(a.userId)?.name || 'utente rimosso')}">
+              <button type="button" class="${a.presence === PRESENCE.PRESENTE ? 'on ok' : ''}" aria-pressed="${a.presence === PRESENCE.PRESENTE}" data-act="presence" data-id="${a.id}" data-value="presente">Presente</button>
+              <button type="button" class="${a.presence === PRESENCE.ASSENTE ? 'on bad' : ''}" aria-pressed="${a.presence === PRESENCE.ASSENTE}" data-act="presence" data-id="${a.id}" data-value="assente">Assente</button>
             </span></div>`).join('') : '<p class="muted small">Nessun turno assegnato.</p>'}
       </div>`;
     }).join('');
@@ -895,7 +1025,7 @@ const VIEWS2 = {
       </div>
       <div class="grid2" style="margin-top:14px">
         <div class="card rv"><div class="card-h"><h3>Segna le presenze</h3><span class="muted small">${plural(past.length, 'evento', 'eventi')}</span></div>
-          ${events ? `<div class="pc-mark">${events}</div>${past.length > 3 ? `<button type="button" class="cmore" data-cmore><span>Mostra tutti (${past.length})</span><span>Mostra meno</span></button>` : ''}` : empty('Nessun evento passato.')}
+          ${events ? `<div class="pc-marks">${events}</div>${past.length > 3 ? `<button type="button" class="cmore" data-cmore><span>Mostra tutti (${past.length})</span><span>Mostra meno</span></button>` : ''}` : empty('Nessun servizio passato da segnare.', 'ok')}
         </div>
         <div class="card rv"><div class="card-h"><h3>Riepilogo per persona</h3><span class="muted small">persone attive</span></div>${table}</div>
       </div>`;
@@ -938,7 +1068,7 @@ const VIEWS2 = {
         const k = state.users.filter((u) => (u.roleIds || []).includes(r.id)).length;
         return `<div class="row pc-tap" style="--n:${n}" data-act="edit-role" data-id="${r.id}" tabindex="0" role="button"><span class="pc-swatch" style="--c:${esc(r.color)}"></span><span><b>${esc(r.name)}</b><br><small>${plural(k, 'persona', 'persone')}</small></span>
           <button type="button" class="btn sm pc-edit" data-act="edit-role" data-id="${r.id}">Modifica</button><span class="pc-chev">›</span></div>`;
-      }).join('') || empty('Nessun ruolo: creane uno.')}</div></div>`;
+      }).join('') || empty('Nessun ruolo ancora: crea il primo, ad esempio «Mixer audio».', 'tag', '<button type="button" class="btn sm primary" data-act="new-role">+ Nuovo ruolo</button>')}</div></div>`;
   },
 
   profilo() {
@@ -952,8 +1082,8 @@ const VIEWS2 = {
         </div>
         <form class="card rv pc-form" id="pw-form">
           <div class="card-h" style="margin:0"><h3>Cambia password</h3></div>
-          <label class="fld"><small>Password attuale</small><input type="password" name="old" required autocomplete="current-password"></label>
-          <label class="fld"><small>Nuova password (almeno ${MIN_PASSWORD} caratteri)</small><input type="password" name="new" required minlength="${MIN_PASSWORD}" autocomplete="new-password"></label>
+          ${pwField('Password attuale', 'old', 'current-password')}
+          ${pwField(`Nuova password (almeno ${MIN_PASSWORD} caratteri)`, 'new', 'new-password', `minlength="${MIN_PASSWORD}"`)}
           <div><button class="btn primary">Aggiorna password</button></div>
         </form>
         <form class="card rv pc-form" id="mail-form">
@@ -1005,7 +1135,9 @@ function formDialog(title, body, onSubmit, { submit = 'Salva', extra = '' } = {}
 }
 
 function eventDialog(ev = null, date = '') {
-  const needs = ev?.needs || {};
+  // evento nuovo: si parte dalle persone richieste dall'ultimo evento simile, non da zero
+  const model = ev ? null : sortEvents(state.events, true).find((e) => e.title === 'Culto domenicale' && neededRoles(e).length) || sortEvents(state.events, true).find((e) => neededRoles(e).length);
+  const needs = ev?.needs || model?.needs || {};
   const rows = state.roles.map((r) => `<div class="pc-need">${roleTag(r)}<span class="pc-step"><button type="button" data-step="-1" aria-label="Meno">−</button><input type="number" min="0" max="20" name="need-${r.id}" value="${Number(needs[r.id] || 0)}" aria-label="Persone per ${esc(r.name)}"><button type="button" data-step="1" aria-label="Più">+</button></span></div>`).join('');
   const d = formDialog(ev ? 'Modifica evento' : 'Nuovo evento', `
     <label class="fld"><small>Titolo</small><input name="title" required value="${esc(ev?.title || 'Culto domenicale')}"></label>
@@ -1418,6 +1550,12 @@ const ACTIONS = {
   'share-month': () => shareMonth(),
   propose: () => proposeMonth(),
   'full-history': () => loadFullHistory(),
+  'reload-data': async () => {
+    state.stamp = '';
+    KIT.busy('Ricarico i dati dal foglio…');
+    try { await refresh(false); current = ''; render(); } catch (ex) { KIT.toast(ex.net ? 'Senza linea: riprova appena torna il segnale.' : ex.message, true); }
+    KIT.busy();
+  },
   'edit-event': (el) => eventDialog(eventById(el.dataset.id)),
   'new-user': () => userDialog(),
   'edit-user': (el) => userDialog(userById(el.dataset.id)),
@@ -1433,7 +1571,10 @@ const ACTIONS = {
     renderLogin();
   },
   logout: async () => {
-    if (!(await queueIdle()) && await ask(`Ci ${pending.length === 1 ? 'è 1 modifica non ancora inviata' : `sono ${pending.length} modifiche non ancora inviate`} al foglio. Uscendo andranno perse.`, { ok: 'Esci lo stesso', danger: true }) !== 'ok') return;
+    if (pending.length) KIT.busy('Invio le ultime modifiche…');
+    const idle = await queueIdle();
+    KIT.busy();
+    if (!idle && await ask(`Ci ${pending.length === 1 ? 'è 1 modifica non ancora inviata' : `sono ${pending.length} modifiche non ancora inviate`} al foglio. Uscendo andranno perse.`, { ok: 'Esci lo stesso', danger: true }) !== 'ok') return;
     pending = []; saveQueue();
     clearCache();
     state.stamp = ''; state.full = false;
@@ -1493,12 +1634,16 @@ document.addEventListener('submit', async (e) => {
   if (e.target.id !== 'pw-form') return;
   e.preventDefault();
   const f = new FormData(e.target);
+  const btn = $('.btn.primary', e.target);
+  working(btn, true);
   try {
     await api.changePassword(f.get('old'), f.get('new'));
     e.target.reset();
     KIT.toast('Password aggiornata');
   } catch (ex) {
-    KIT.toast(ex.message, true);
+    KIT.toast(ex.net ? 'Senza linea: la password non è cambiata, riprova più tardi.' : ex.message, true);
+  } finally {
+    working(btn, false);
   }
 });
 

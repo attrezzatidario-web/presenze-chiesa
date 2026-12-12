@@ -20,8 +20,8 @@
   <link rel="preload" href="assets/logo-base.png" as="image">
   <link rel="preload" href="assets/font/inter-regular.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/font/inter-semibold.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="kit/kit.css?v=18">
-  <link rel="stylesheet" href="css/app.css?v=18">
+  <link rel="stylesheet" href="kit/kit.css?v=19">
+  <link rel="stylesheet" href="css/app.css?v=19">
 </head>
 <body>
   <!-- Splash: logo della chiesa all'apertura  -->
@@ -76,16 +76,16 @@
       </a>
       <nav class="nav" id="nav" aria-label="Sezioni"></nav>
       <div class="tools">
-        <button type="button" class="tool" id="inst" hidden title="Installa l'app"><svg viewBox="0 0 24 24"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M12 8v6M9.5 11.5 12 14l2.5-2.5"/></svg></button>
-        <span class="pc-sync" id="pc-sync" hidden title="Salvataggio sul foglio in corso"><i></i></span>
-        <button type="button" class="tool pc-me" data-go="profilo" title="Profilo"><span id="me-ini"></span><span class="pc-me-name" id="me-name"></span></button>
+        <button type="button" class="tool" id="inst" hidden title="Installa l'app" aria-label="Installa l'app"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M12 8v6M9.5 11.5 12 14l2.5-2.5"/></svg></button>
+        <span class="pc-sync" id="pc-sync" hidden role="status" title="Salvataggio sul foglio in corso"><i></i><b></b></span>
+        <button type="button" class="tool pc-me" data-go="profilo" title="Profilo" aria-label="Il mio profilo"><span id="me-ini"></span><span class="pc-me-name" id="me-name"></span></button>
       </div>
     </header>
-    <main class="main" id="app"></main>
+    <main class="main" id="app" aria-live="off"></main>
   </div>
 
   <noscript>Per usare l'app serve JavaScript attivo.</noscript>
-  <script src="kit/kit.js?v=18"></script>
-  <script type="module" src="js/app.js?v=18"></script>
+  <script src="kit/kit.js?v=19"></script>
+  <script type="module" src="js/app.js?v=19"></script>
 </body>
 </html>

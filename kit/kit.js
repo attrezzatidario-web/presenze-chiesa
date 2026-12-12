@@ -23,17 +23,23 @@
   }
 
   // ---------- sezioni che compaiono scorrendo (.rv → .go), con sicurezza ----------
+  // le pagine si ridisegnano spesso: un solo gruppo di ascoltatori per tutta l'app (prima se ne aggiungeva uno a ogni pagina)
+  let rvRoot = null, rvShow = null, rvT = 0;
+  const rvSweep = () => { if (!rvRoot || !rvRoot.isConnected) return; const H = innerHeight; $$('.rv:not(.go)', rvRoot).forEach(x => { const r = x.getBoundingClientRect(); if (r.top < H && r.bottom > 0) { rvIO && rvIO.unobserve(x); rvShow(x); } }); };
+  let rvIO = null;
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(rvSweep, 400); });
+  addEventListener('scroll', () => { clearTimeout(rvT); rvT = setTimeout(rvSweep, 700); }, { passive: true });
   function reveal(root = document, onShow) {
     const page = root === document ? document.body : root; page.classList.add('io');
     const show = x => { if (x.classList.contains('go')) return; x.classList.add('go'); count(x); onShow && onShow(x); };
     const items = $$('.rv', root);
     if (!('IntersectionObserver' in window) || reduce) { items.forEach(show); return; }
-    const io = new IntersectionObserver(es => es.filter(e => e.isIntersecting).forEach((e, k) => { io.unobserve(e.target); setTimeout(() => show(e.target), Math.min(k, 8) * 75); }), { rootMargin: '0px 0px -8% 0px', threshold: .08 });
+    if (rvIO) rvIO.disconnect();
+    rvRoot = root; rvShow = show;
+    const io = rvIO = new IntersectionObserver(es => es.filter(e => e.isIntersecting).forEach((e, k) => { io.unobserve(e.target); setTimeout(() => show(e.target), Math.min(k, 8) * 75); }), { rootMargin: '0px 0px -8% 0px', threshold: .08 });
     items.forEach(x => io.observe(x));
     // ciò che è già sullo schermo compare comunque (scheda in sottofondo, scorrimenti bruschi)
-    const sweep = () => { const H = innerHeight; $$('.rv:not(.go)', root).forEach(x => { const r = x.getBoundingClientRect(); if (r.top < H && r.bottom > 0) { io.unobserve(x); show(x); } }); };
-    setTimeout(sweep, 2500); document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(sweep, 400); });
-    let t = 0; addEventListener('scroll', () => { clearTimeout(t); t = setTimeout(sweep, 700); }, { passive: true });
+    setTimeout(rvSweep, 2500);
   }
 
   // ---------- menu: la bolla scorre sotto la voce attiva ----------
@@ -66,7 +72,7 @@
     return `<span class="kp-viz kbars">${vals.map((v, i) => `<i class="${i === vals.length - 1 ? 'now' : ''}${v ? '' : ' zero'}" style="--f:${v ? Math.max(.14, v / m).toFixed(2) : 0};--i:${i}" data-t="${esc(labelsFn(i))} · ${v} ${v === 1 ? unit[0] : unit[1]}"></i>`).join('')}<em>${t ? num(t) + ' in ' + vals.length + ' sett.' : 'nessuno'}</em></span>`; };
   const segs = (n, tot, unit = '') => { const T = Math.max(tot, n), S = Math.min(T, 14) || 1, f = T ? Math.round(n / T * S) : 0;
     return `<span class="kp-viz segs" style="--n:${S}">${Array.from({ length: S }, (_, i) => `<i class="${i < f ? 'on' : ''}" style="--i:${i}"></i>`).join('')}<em>${T ? `${num(n)} su ${num(T)} ${unit}` : 'nessun dato'}</em></span>`; };
-  function barCaptions(root = document) { $$('.kp-viz.kbars', root).forEach(v => { const em = $('em', v), def = em.textContent;
+  function barCaptions(root = document) { $$('.kp-viz.kbars', root).forEach(v => { if (v.__bc) return; v.__bc = 1; const em = $('em', v), def = em.textContent;
     v.addEventListener('pointerover', e => { const i = e.target.closest('i[data-t]'); if (!i) return; $$('i.hot', v).forEach(x => x.classList.remove('hot')); i.classList.add('hot'); em.textContent = i.dataset.t; });
     v.addEventListener('pointerleave', () => { $$('i.hot', v).forEach(x => x.classList.remove('hot')); em.textContent = def; }); }); }
 
@@ -77,11 +83,56 @@
   document.addEventListener('click', e => { const b = e.target.closest('[data-cmore]'); if (b) { e.stopPropagation(); b.closest('.card').classList.toggle('all'); } });
 
   // ---------- notifiche e attesa ----------
-  function toast(m, err) { $$('.toast').forEach(t => t.remove()); const t = document.createElement('div'); t.className = 'toast' + (err ? ' err' : ''); t.textContent = m; document.body.appendChild(t);
-    setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 320); }, Math.min(7000, 2600 + m.length * 35)); }
-  function busy(m) { let b = $('.busy'); if (!m) { b && b.remove(); return; } if (!b) { b = document.createElement('div'); b.className = 'busy'; b.innerHTML = '<div><i class="ring"></i><span></span></div>'; document.body.appendChild(b); } $('span', b).textContent = m; }
-  function dialog(html, onClick) { const d = document.createElement('div'); d.className = 'dlg'; d.innerHTML = html; document.body.appendChild(d);
-    d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-x]')) d.remove(); else onClick && onClick(e, d); }); addEventListener('keydown', function k(e) { if (e.key === 'Escape') { d.remove(); removeEventListener('keydown', k); } }); return d; }
+  // notifica: annunciata anche dai lettori di schermo, si chiude con un tocco
+  const ICON_OK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6.5 12.5 3.6 3.6 7.4-8"/></svg>';
+  const ICON_ERR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7.5v5.5M12 16.6v.1"/><circle cx="12" cy="12" r="9"/></svg>';
+  let toastT = 0;
+  function toast(m, err) {
+    $$('.toast').forEach(t => { t.classList.add('out'); setTimeout(() => t.remove(), 260); });
+    const t = document.createElement('div'); t.className = 'toast' + (err ? ' err' : ''); t.setAttribute('role', err ? 'alert' : 'status');
+    t.innerHTML = `<i class="toast-i">${err ? ICON_ERR : ICON_OK}</i><span></span>`; $('span', t).textContent = m; document.body.appendChild(t);
+    const close = () => { if (t.classList.contains('out')) return; t.classList.add('out'); setTimeout(() => t.remove(), 320); };
+    t.addEventListener('click', close);
+    clearTimeout(toastT); toastT = setTimeout(close, Math.min(7000, 2600 + m.length * 35));
+  }
+  function busy(m) { let b = $('.busy'); if (!m) { if (b) { b.classList.add('out'); setTimeout(() => b.remove(), 220); } return; }
+    if (b && b.classList.contains('out')) { b.remove(); b = null; }
+    if (!b) { b = document.createElement('div'); b.className = 'busy'; b.setAttribute('role', 'status'); b.setAttribute('aria-live', 'polite'); b.innerHTML = '<div><i class="ring"></i><span></span></div>'; document.body.appendChild(b); } $('span', b).textContent = m; }
+
+  // finestra: si apre e si chiude con un movimento morbido, tiene il fuoco al suo interno,
+  // Esc chiude solo quella in primo piano, alla chiusura il fuoco torna dove era
+  const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+  const lockScroll = () => document.documentElement.classList.toggle('dlg-open', !!$('.dlg:not(.out)'));
+  let dlgN = 0;
+  function dialog(html, onClick) {
+    const opener = document.activeElement;
+    const d = document.createElement('div'); d.className = 'dlg'; d.innerHTML = html; document.body.appendChild(d);
+    const panel = d.firstElementChild; const h = panel && $('h3, h2', panel);
+    if (panel) { panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-modal', 'true'); panel.tabIndex = -1;
+      if (h) { h.id = h.id || 'dlg-t' + (++dlgN); panel.setAttribute('aria-labelledby', h.id); } else panel.setAttribute('aria-label', (panel.textContent || '').trim().slice(0, 80)); }
+    const gone = () => Element.prototype.remove.call(d);
+    d.remove = () => {
+      if (d.classList.contains('out') || !d.isConnected) return;
+      removeEventListener('keydown', key, true);
+      d.classList.add('out'); lockScroll();
+      if (opener && opener.isConnected && typeof opener.focus === 'function' && !$('.dlg:not(.out)')) { try { opener.focus({ preventScroll: true }); } catch { } }
+      if (reduce) gone(); else setTimeout(gone, matchMedia('(max-width: 560px)').matches ? 300 : 200);
+    };
+    const key = e => {
+      const top = $$('.dlg:not(.out)').pop(); if (top !== d) return;
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); d.remove(); return; }
+      if (e.key !== 'Tab' || !panel) return;
+      const f = $$(FOCUSABLE, panel).filter(x => x.offsetParent !== null || x === document.activeElement); if (!f.length) { e.preventDefault(); panel.focus(); return; }
+      const first = f[0], last = f[f.length - 1];
+      if (e.shiftKey && (document.activeElement === first || document.activeElement === panel)) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    };
+    addEventListener('keydown', key, true);
+    d.addEventListener('click', e => { if (d.classList.contains('out')) return; if (e.target === d || e.target.closest('[data-x]')) d.remove(); else onClick && onClick(e, d); });
+    lockScroll();
+    if (panel && !panel.contains(document.activeElement)) { try { panel.focus({ preventScroll: true }); } catch { } }
+    return d;
+  }
 
   // ---------- trascina qui i file ----------
   function dropFiles(onFiles, text = 'Rilascia qui i file') {

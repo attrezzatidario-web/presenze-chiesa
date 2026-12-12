@@ -658,3 +658,136 @@ html.pc-big .main, html.pc-big .dlg > * { zoom: 1.14; }
   #pc-print em { color: #b3261e; font-style: normal; font-weight: 600; }
   .pc-print-f { margin-top: 12pt; font-size: 9pt; color: #666; }
 }
+
+/* =====================================================================
+   v19: rifinitura. Niente rimbalzi in tutta l'app, finestre che si chiudono con morbidezza,
+   notifiche sopra il menu, stati vuoti curati, pulsanti in attesa, transizioni tra stati.
+   ===================================================================== */
+
+/* curva "molla" del kit senza oltrepassare il punto d'arrivo: arrivi precisi, mai rimbalzi */
+:root { --spring: cubic-bezier(.2, .9, .25, 1); }
+
+/* ---------- notifiche ---------- */
+.toast { display: flex; align-items: center; gap: 10px; width: max-content; padding: 11px 18px 11px 12px; line-height: 1.35; cursor: pointer;
+  -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4); background: rgba(23, 20, 17, .9);
+  animation: pcToastIn .5s var(--e-out) both; }
+.toast.err { background: rgba(143, 38, 34, .95); }
+.toast.out { animation: pcToastOut .28s var(--e-out) forwards; pointer-events: none; }
+.toast-i { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: rgba(255, 255, 255, .14); }
+.toast-i svg { width: 15px; height: 15px; fill: none; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.toast:not(.err) .toast-i { background: var(--accent); }
+.toast:not(.err) .toast-i path { stroke-dasharray: 20; stroke-dashoffset: 20; animation: pcTick .45s var(--e-out) .15s forwards; }
+@keyframes pcTick { to { stroke-dashoffset: 0; } }
+@keyframes pcToastIn { from { opacity: 0; transform: translate3d(-50%, 14px, 0) scale(.97); } }
+@keyframes pcToastOut { to { opacity: 0; transform: translate3d(-50%, 8px, 0) scale(.98); } }
+/* telefono e tablet: la notifica sta sopra il menu in basso, non lo copre */
+@media (max-width: 980px) {
+  body:has(.topbar:not([hidden])) .toast { bottom: calc(78px + env(safe-area-inset-bottom)); }
+}
+
+/* ---------- finestre ---------- */
+html.dlg-open, html.dlg-open body { overflow: hidden; }
+.dlg form, .dlg .box { overscroll-behavior: contain; }
+.dlg form:focus, .dlg .box:focus { outline: none; }
+.dlg.out { animation: pcFadeOut .2s var(--e-out) forwards; pointer-events: none; }
+.dlg.out form, .dlg.out .box { animation: pcCardOut .2s var(--e-out) forwards; }
+@keyframes pcFadeOut { to { opacity: 0; } }
+@keyframes pcCardOut { to { opacity: 0; transform: translate3d(0, 6px, 0) scale(.985); } }
+@media (max-width: 560px) {
+  .dlg.out { animation-duration: .3s; }
+  .dlg.out form, .dlg.out .box { animation: pcSheetOut .3s cubic-bezier(.4, 0, 1, 1) forwards; }
+  /* maniglia del foglio: si capisce che è un pannello dal basso */
+  .dlg form::before, .dlg .box::before { content: ''; display: block; width: 38px; height: 5px; margin: -10px auto 12px; border-radius: 99px; background: rgba(40, 30, 20, .16); }
+}
+@keyframes pcSheetOut { to { transform: translate3d(0, 100%, 0); } }
+.busy.out { animation: pcFadeOut .2s var(--e-out) forwards; }
+.busy > div { animation: cardIn .3s var(--e-out); }
+.busy span { font-weight: 500; color: var(--ink-2); }
+
+/* ---------- stati vuoti ---------- */
+.pc-empty { display: grid; justify-items: center; gap: 10px; padding: 26px 18px 24px; border-radius: var(--r-md); background: rgba(60, 40, 20, .035); color: var(--muted); text-align: center; }
+.pc-empty p { margin: 0; max-width: 34ch; font-size: 14px; line-height: 1.45; }
+.pc-empty-i { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: #fff; box-shadow: 0 1px 0 rgba(60, 40, 20, .06), 0 8px 20px -12px rgba(60, 40, 20, .35); color: var(--accent); }
+.pc-empty-i svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.pc-empty .btn, .pc-empty .pc-btns { margin-top: 4px; }
+.pc-empty .pc-btns { justify-content: center; }
+.go .pc-empty-i { animation: pcEmptyIn .6s var(--e-out) .1s backwards; }
+@keyframes pcEmptyIn { from { opacity: 0; transform: scale(.85); } }
+.card.pc-day-empty { padding: 10px; }
+.card.pc-day-empty .pc-empty { background: none; }
+
+/* ---------- pulsanti in attesa ---------- */
+.btn.is-busy { position: relative; color: transparent !important; pointer-events: none; }
+.btn.is-busy::after { content: ''; position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%;
+  border: 2px solid currentColor; border-color: rgba(255, 255, 255, .35); border-top-color: #fff; animation: spin .7s linear infinite; }
+.btn:not(.primary):not(.danger).is-busy::after { border-color: rgba(23, 20, 17, .18); border-top-color: var(--ink); }
+.btn:disabled:not(.is-busy) { opacity: .55; }
+
+/* ---------- campi password con l'occhio ---------- */
+.pc-pw-in { position: relative; display: block; }
+.pc-pw-in input { width: 100%; padding-right: 48px; }
+.pc-eye { position: absolute; right: 4px; top: 50%; display: grid; place-items: center; width: 40px; height: 40px; margin-top: -20px; border: 0; border-radius: 12px; background: none; color: var(--muted); transition: color .2s, background-color .2s; }
+.pc-eye:hover { color: var(--ink); background: rgba(40, 30, 20, .05); }
+.pc-eye svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.pc-eye-x { stroke-dasharray: 23; stroke-dashoffset: 23; transition: stroke-dashoffset .3s var(--e-out); }
+.pc-eye.on .pc-eye-x { stroke-dashoffset: 0; }
+.pc-eye.on { color: var(--accent); }
+
+/* errore nei moduli: compare scivolando, con un segno a sinistra */
+.pc-err:not([hidden]) { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: 12px; background: var(--danger-soft); font-weight: 500; line-height: 1.4; }
+.pc-err:not([hidden])::before { content: '!'; flex: none; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--danger); color: #fff; font-size: 12px; font-weight: 700; }
+.pc-err.in { animation: pcErrIn .35s var(--e-out); }
+@keyframes pcErrIn { from { opacity: 0; transform: translate3d(0, -4px, 0); } }
+
+/* ---------- indicatore di salvataggio / senza linea ---------- */
+.pc-sync { width: auto; min-width: 28px; gap: 6px; grid-auto-flow: column; padding: 0 6px; border-radius: 999px; transition: background-color .3s; }
+.pc-sync b { font-size: 12px; font-weight: 600; color: #fff; white-space: nowrap; }
+.pc-sync b:empty { display: none; }
+.pc-sync.wait { height: 30px; padding: 0 11px 0 9px; background: rgba(255, 255, 255, .12); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16); animation: pcFadeUp .35s var(--e-out); }
+.pc-sync.wait i { width: 8px; height: 8px; border: 0; background: var(--warn-c); box-shadow: 0 0 0 3px rgba(227, 160, 50, .25); }
+@media (max-width: 980px) { .tools { display: flex; align-items: center; gap: 8px; } }
+
+/* ---------- transizioni tra stati (la pagina ora si aggiorna senza ricostruirsi) ---------- */
+.chip, .pc-day, .pc-count, .pc-cov-n, .kp, .alert { transition: background-color .35s ease, color .35s ease, box-shadow .35s ease, opacity .35s ease; }
+.pc-cov i { transition: width .6s var(--e-out); }
+.pc-rc-bar i, .pc-pp-bar i, .pc-bar i { transition: transform .6s var(--e-out); }
+.pc-shift { transition: opacity .35s ease; }
+.pc-cal-d.sel { transition: background-color .25s ease, color .25s ease, box-shadow .25s ease, transform .2s var(--e-out); }
+
+/* scelta Presente / Assente: una pillola che scivola sotto la voce scelta */
+.pc-seg { position: relative; isolation: isolate; display: inline-grid; grid-template-columns: 1fr 1fr; }
+.pc-seg button { position: relative; z-index: 1; min-width: 86px; transition: color .3s ease, transform .2s var(--e-out); }
+.pc-seg button.on.ok, .pc-seg button.on.bad { background: none; }
+.pc-seg::before { content: ''; position: absolute; z-index: 0; top: 3px; bottom: 3px; left: 3px; width: calc(50% - 4.5px); border-radius: 999px; background: var(--ok);
+  box-shadow: 0 6px 14px -8px rgba(22, 137, 90, .8); opacity: 0; transform: translate3d(0, 0, 0) scale(.92);
+  transition: transform .42s var(--pc-drawer), background-color .3s ease, opacity .25s ease, box-shadow .3s ease; }
+.pc-seg:has(.on.ok)::before { opacity: 1; transform: translate3d(0, 0, 0); }
+.pc-seg:has(.on.bad)::before { opacity: 1; transform: translate3d(calc(100% + 3px), 0, 0); background: var(--danger); box-shadow: 0 6px 14px -8px rgba(207, 63, 58, .8); }
+.pc-still .pc-seg::before { transition-duration: .42s; }
+
+/* ---------- Presenze: elenco a tutta larghezza (prima era schiacciato da una regola del logo) ---------- */
+.pc-marks { display: grid; }
+.pc-mark-row { gap: 8px 14px; }
+.pc-mark-who { flex: 1 1 180px; }
+@media (max-width: 560px) {
+  .pc-mark-row { gap: 10px; }
+  .pc-mark-who { flex: 1 1 auto; }
+  .pc-seg button { min-width: 0; padding: 0 12px; }
+}
+
+/* ---------- Panoramica sul telefono: copertura sotto il titolo, allineata ---------- */
+@media (max-width: 560px) {
+  .pc-nx-head { grid-template-columns: auto minmax(0, 1fr); row-gap: 10px; }
+  .pc-nx-cov { grid-column: 1 / -1; display: flex; align-items: center; justify-content: flex-start; gap: 0; }
+  .pc-nx-cov .pc-cov { flex: 1; max-width: none; width: auto; }
+  .pc-nx-r { grid-template-columns: 1fr; gap: 6px; }
+}
+
+/* pagina che non si riesce a mostrare */
+.pc-error .pc-empty-i { color: var(--danger); }
+
+/* fuoco da tastiera ben visibile anche sui fondi scuri */
+.topbar :focus-visible, .phead :focus-visible { outline-color: #fff; }
+.nav-tab:focus-visible, .pc-me:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.pc-cov-n.none { margin-left: 0; color: var(--muted); font-weight: 500; }
+.fld input[aria-invalid="true"] { border-color: var(--danger); box-shadow: 0 0 0 3px var(--danger-soft); }
