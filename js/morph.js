@@ -14,12 +14,37 @@ function sameKind(a, b) {
   return (a.id || '') === (b.id || '') && (a.getAttribute('data-key') || '') === (b.getAttribute('data-key') || '');
 }
 
+// variabili messe dal codice mentre la pagina è in uso (ritardo d'entrata, luce che segue il
+// mouse): un aggiornamento dei dati non le deve togliere, altrimenti la luce salta al centro
+const LIVE = /^--(rv-d|mx|my|n)$/;
+function liveVars(el) {
+  const st = el.getAttribute('style');
+  if (!st || st.indexOf('--') < 0) return '';
+  return st.split(';').map((x) => x.trim()).filter((x) => LIVE.test(x.split(':')[0].trim())).join('; ');
+}
+function withLive(o, value) {
+  const live = liveVars(o);
+  if (!live) return value;
+  const own = new Set((value || '').split(';').map((x) => x.split(':')[0].trim()).filter(Boolean));
+  const add = live.split('; ').filter((x) => !own.has(x.split(':')[0].trim()));
+  if (!add.length) return value;
+  return value ? `${value.replace(/;\s*$/, '')}; ${add.join('; ')}` : add.join('; ');
+}
+
+// stessi stili scritti in modo diverso (spazi, punto e virgola finale) non contano come un cambio
+function normStyle(st) {
+  return (st || '').split(';').map((x) => { const i = x.indexOf(':'); return i < 0 ? '' : `${x.slice(0, i).trim()}:${x.slice(i + 1).trim()}`; }).filter(Boolean).sort().join(';');
+}
+
 function syncAttrs(o, n) {
   for (const { name, value } of [...n.attributes]) {
     if (name === 'class') {
       const keep = KEEP.filter((k) => o.classList.contains(k) && !n.classList.contains(k));
       const v = keep.length ? `${value} ${keep.join(' ')}` : value;
       if (o.getAttribute('class') !== v) o.setAttribute('class', v);
+    } else if (name === 'style') {
+      const v = withLive(o, value);
+      if (normStyle(o.getAttribute('style')) !== normStyle(v)) o.setAttribute('style', v);
     } else if (o.getAttribute(name) !== value) {
       o.setAttribute(name, value);
     }
@@ -27,8 +52,13 @@ function syncAttrs(o, n) {
   for (const { name } of [...o.attributes]) {
     if (n.hasAttribute(name) || name === 'data-label') continue;
     if (name === 'class' && KEEP.some((k) => o.classList.contains(k))) continue;
-    // ritardo d'entrata messo dal codice: resta, toglierlo non cambia nulla ma costringe a ridisegnare
-    if (name === 'style' && /^--rv-d:[^;]*;?$/.test(o.getAttribute('style').trim())) continue;
+    if (name === 'style') {
+      const live = liveVars(o);
+      if (live) {
+        if (normStyle(o.getAttribute('style')) !== normStyle(live)) o.setAttribute('style', live);
+        continue;
+      }
+    }
     o.removeAttribute(name);
   }
 }

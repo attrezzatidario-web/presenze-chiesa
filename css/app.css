@@ -1044,3 +1044,84 @@ html, body { background: var(--head-1); }
 .go .kp-viz.segs i.on { animation-duration: .6s; animation-delay: calc(.35s + var(--i, 0) * 35ms); }
 @keyframes pcToastIn { from { opacity: 0; transform: translate3d(-50%, 14px, 0) scale(.97); } }
 @keyframes popIn { from { opacity: 0; transform: scale(.92); } }
+
+/* =====================================================================
+   v25: schede ferme sotto il mouse, barra laterale più stretta e curata, logo animato al passaggio.
+   Le schede numeriche lampeggiavano per due motivi: al passaggio del mouse si alzavano di 3 px,
+   e se il puntatore era vicino al bordo la scheda gli «scappava» da sotto e tornava giù, in
+   continuazione; inoltre ogni aggiornamento dei dati spostava di colpo la luce che segue il mouse.
+   Ora al passaggio cambia solo l'ombra (niente si muove) e la luce resta dov'è.
+   ===================================================================== */
+.kp:hover, .tile:hover:not(:disabled), .row:hover, button.row:hover, .pc-cal-d:hover, .btn.primary:hover, .crumbs button:hover, .pc-x:hover, .pc-tap:hover { transform: none !important; }
+.kp, .tile, .row { transition: box-shadow .6s cubic-bezier(.16, 1, .3, 1), background-color .35s ease; }
+.kp::after, .tile::after { transition: opacity .7s cubic-bezier(.16, 1, .3, 1); }
+
+/* elementi solo della barra laterale */
+.pc-side-date, .pc-side-lbl { display: none; }
+
+@media (min-width: 981px) {
+  :root { --lux: cubic-bezier(.16, 1, .3, 1); }
+  .window:has(> .topbar:not([hidden])) { grid-template-columns: 220px minmax(0, 1fr); }
+  .topbar { gap: 0; padding: 24px 14px 16px; }
+
+  /* logo: alone morbido dietro, data di oggi sotto */
+  .brand { position: relative; display: flex; justify-content: center; padding: 6px 0 2px; border-radius: 22px; outline-offset: 4px; }
+  .brand::before { content: ''; position: absolute; left: 50%; top: 46%; z-index: -1; width: 168px; height: 168px; margin: -84px 0 0 -84px; border-radius: 50%; pointer-events: none;
+    background: radial-gradient(closest-side, rgba(205, 214, 236, .13), rgba(205, 214, 236, .04) 55%, transparent 72%); opacity: .7; transform: scale(.92);
+    transition: opacity 1s var(--lux), transform 1.2s var(--lux); }
+  .pc-hmark { width: 88px; }
+  .pc-side-date { display: none; margin: 12px 0 0; text-align: center; font-size: 10.5px; font-weight: 600; letter-spacing: .2em; text-transform: uppercase; color: var(--plat); opacity: .62;
+    animation: pcFadeUp .9s var(--lux) .5s backwards; }
+  .pc-side-lbl { display: block; margin: 24px 12px 10px; padding-top: 22px; font-size: 10px; font-weight: 600; letter-spacing: .24em; text-transform: uppercase; color: rgba(201, 206, 216, .45);
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .13) 30%, rgba(255, 255, 255, .13) 70%, transparent) top / 100% 1px no-repeat; }
+
+  /* menu */
+  .nav { gap: 3px; animation: none; }
+  .nav-tab { height: 42px; padding: 0 12px; gap: 12px; border-radius: 12px; font-size: 14px; font-weight: 500; letter-spacing: .005em; color: rgba(226, 230, 240, .66);
+    transition: color .4s var(--lux), background-color .4s var(--lux); animation: pcFadeUp .8s var(--lux) backwards; animation-delay: calc(.25s + var(--i, 0) * 70ms); }
+  .nav-tab .pc-ni { width: 19px; height: 19px; stroke-width: 1.6; opacity: .75; transition: opacity .4s var(--lux), transform .6s var(--lux); }
+  .nav-tab:hover:not(.on) { background: rgba(255, 255, 255, .055); color: #fff; }
+  .nav-tab:hover:not(.on) .pc-ni { opacity: 1; transform: translateX(2px); }
+  .nav-tab.on { color: var(--navy); font-weight: 600; }
+  .nav-tab.on .pc-ni { opacity: 1; }
+  .nav-bubble { border-radius: 12px; transition: transform .6s var(--lux), width .6s var(--lux), height .6s var(--lux), opacity .3s; }
+
+  /* profilo in fondo, separato da un filo */
+  .tools { gap: 8px; padding-top: 14px; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .11) 30%, rgba(255, 255, 255, .11) 70%, transparent) top / 100% 1px no-repeat; }
+  .pc-me { height: 56px; gap: 11px; padding: 0 10px; border-radius: 14px; transition: background-color .4s var(--lux); }
+  .pc-me:hover { background: rgba(255, 255, 255, .055); }
+  .pc-me.on { background: rgba(255, 255, 255, .08); }
+  .pc-me::before { border-radius: 14px; }
+  #me-ini { width: 36px; height: 36px; }
+  .pc-me-name b { font-size: 13.5px; }
+  .pc-me-name small { font-size: 11.5px; }
+}
+
+/* logo della chiesa al passaggio del mouse: la fiamma si alza, il libro si apre appena,
+   l'anello ruota e una luce gli corre intorno, poi un riflesso attraversa il simbolo.
+   Movimenti lunghi che rallentano dolcemente, senza rimbalzi; al ritorno tutto si ricompone. */
+.pc-hv-arc { fill: none; stroke: rgba(240, 244, 252, .9); stroke-width: 7; stroke-linecap: round; stroke-dasharray: .1 .9; stroke-dashoffset: 0; opacity: 0; pointer-events: none; }
+.pc-hv-sheen { transform: translate(0, 0) skewX(-14deg); opacity: 0; }
+@media (hover: hover) and (pointer: fine) {
+  .pc-hv-flame, .pc-hv-pl, .pc-hv-pr, .pc-hv-ring, .pc-hv-glow { transition: transform 1.1s cubic-bezier(.16, 1, .3, 1), opacity 1s cubic-bezier(.16, 1, .3, 1); }
+  .pc-hv-flame { transform-origin: 254px 330px; }
+  .pc-hv-pl, .pc-hv-pr { transform-origin: 250px 432px; }
+  .pc-hv-ring { transform-origin: 255.5px 195px; }
+  .pc-hv-glow { transform-origin: 254px 205px; }
+  .pc-logo { transition: transform 1.1s cubic-bezier(.16, 1, .3, 1); }
+  .brand:hover .pc-logo { transform: scale(1.045); }
+  .brand:hover::before { opacity: 1; transform: scale(1.12); }
+  .brand:hover .pc-hv-flame { transform: translate(0, -9px) scale(1.07, 1.12); }
+  .brand:hover .pc-hv-pl { transform: rotate(3deg); }
+  .brand:hover .pc-hv-pr { transform: rotate(-3deg); }
+  .brand:hover .pc-hv-ring { transform: rotate(24deg); }
+  .brand:hover .pc-hv-glow { transform: scale(1.35); }
+  html .brand:hover .pc-hv-arc { animation: pcArc 1.6s cubic-bezier(.45, 0, .2, 1) .05s both !important; }
+  html .brand:hover .pc-hv-sheen { animation: pcHvSheen 1.2s cubic-bezier(.45, 0, .2, 1) .35s both !important; }
+  .brand:active .pc-logo { transform: scale(.98); transition-duration: .2s; }
+}
+@keyframes pcArc { 0% { opacity: 0; stroke-dashoffset: 0; } 18% { opacity: .9; } 78% { opacity: .9; } 100% { opacity: 0; stroke-dashoffset: -1; } }
+@keyframes pcHvSheen { 0% { opacity: 1; transform: translate(0, 0) skewX(-14deg); } 100% { opacity: 1; transform: translate(760px, 0) skewX(-14deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .brand:hover .pc-logo, .brand:hover [class^="pc-hv"] { transform: none !important; animation: none !important; }
+}

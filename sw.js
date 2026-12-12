@@ -3,7 +3,7 @@
      (segnale debole in chiesa) si usa la copia salvata e la rete aggiorna la copia dopo
    - file con ?v=…: dalla memoria
    - Google Apps Script (altro dominio): mai in memoria */
-const CACHE = 'presenze-chiesa-v24';
+const CACHE = 'presenze-chiesa-v25';
 const WAIT_MS = 2500;
 const CORE = ['./', 'index.html', 'manifest.webmanifest', 'icone/icona-192.png', 'icone/icona-512.png', 'assets/logo.png', 'assets/grana.png', 'assets/logo-ring.png', 'assets/logo-flame.png', 'assets/logo-pl.png', 'assets/logo-pr.png', 'assets/logo-base.png',
   'kit/kit.css?v=24', 'css/app.css?v=24', 'kit/kit.js?v=24', 'js/app.js?v=24', 'js/config.js', 'js/util.js', 'js/morph.js', 'js/avatar.js', 'js/data/index.js', 'js/data/local.js', 'js/data/sheets.js', 'js/data/rules.js',
