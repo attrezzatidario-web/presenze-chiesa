@@ -8,7 +8,9 @@
   const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const num = (n, d = 0) => (+n || 0).toLocaleString('it-IT', { minimumFractionDigits: d, maximumFractionDigits: d });
+  // formattatori creati una volta sola: toLocaleString ne crea uno nuovo a ogni chiamata (lento nei numeri che contano)
+  const NF = {}; const nf = d => NF[d] || (NF[d] = new Intl.NumberFormat('it-IT', { minimumFractionDigits: d, maximumFractionDigits: d }));
+  const num = (n, d = 0) => nf(d).format(+n || 0);
   const eur = n => (+n || 0).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
 
   // ---------- titoli con le parole che salgono una dopo l'altra ----------
@@ -17,7 +19,7 @@
   // ---------- numeri che contano fino al valore (curva «expo») ----------
   const tween = (ms, fn, done) => { if (reduce) { fn(1); done && done(); return; } const t0 = performance.now(); const f = now => { const t = Math.min(1, (now - t0) / ms), e = t === 1 ? 1 : 1 - Math.pow(2, -10 * t); fn(e); t < 1 ? requestAnimationFrame(f) : done && done(); }; requestAnimationFrame(f); };
   function count(root = document) {
-    $$('[data-count]', root).forEach(el => { const to = +el.dataset.count || 0, d = +el.dataset.dec || 0; tween(1300, e => { el.textContent = num(to * e, d); }); });
+    $$('[data-count]', root).forEach(el => { const to = +el.dataset.count || 0, d = +el.dataset.dec || 0; if (!to) { el.textContent = num(0, d); return; } let last = ''; tween(1100, e => { const t = num(to * e, d); if (t !== last) { last = t; el.textContent = t; } }); });
     $$('[data-eur]', root).forEach(el => { const to = +el.dataset.eur || 0; el.innerHTML = '<span class="int"></span><span class="cents" style="opacity:.55"></span> €'; const a = el.firstChild, c = a.nextSibling;
       tween(1500, e => { const t = num(to * e, 2), i = t.lastIndexOf(','); a.textContent = t.slice(0, i); c.textContent = t.slice(i); }); });
   }
@@ -36,7 +38,12 @@
     if (!('IntersectionObserver' in window) || reduce) { items.forEach(show); return; }
     if (rvIO) rvIO.disconnect();
     rvRoot = root; rvShow = show;
-    const io = rvIO = new IntersectionObserver(es => es.filter(e => e.isIntersecting).forEach((e, k) => { io.unobserve(e.target); setTimeout(() => show(e.target), Math.min(k, 8) * 75); }), { rootMargin: '0px 0px -8% 0px', threshold: .08 });
+    // le sezioni che entrano insieme partono nello stesso fotogramma, scalate con un ritardo CSS:
+    // un solo ricalcolo dello stile invece di uno per sezione
+    const io = rvIO = new IntersectionObserver(es => { const vis = es.filter(e => e.isIntersecting).map(e => e.target); if (!vis.length) return;
+      vis.forEach(x => io.unobserve(x));
+      requestAnimationFrame(() => vis.forEach((x, k) => { const d = Math.min(k, 8) * 60; x.style.setProperty('--rv-d', d + 'ms'); if (x.classList.contains('go')) return; x.classList.add('go'); setTimeout(() => { count(x); onShow && onShow(x); }, d); })); },
+    { rootMargin: '0px 0px -8% 0px', threshold: .08 });
     items.forEach(x => io.observe(x));
     // ciò che è già sullo schermo compare comunque (scheda in sottofondo, scorrimenti bruschi)
     setTimeout(rvSweep, 2500);
@@ -54,8 +61,10 @@
   const scr = {}; let curKey = '';
   function page(main, key, html, back = false) {
     if (curKey) scr[curKey] = scrollY;
-    main.innerHTML = html; main.classList.remove('pg-in', 'pg-back'); void main.offsetWidth;
-    if (!reduce && curKey && curKey !== key) { main.classList.add('pg-in'); if (back) main.classList.add('pg-back'); clearTimeout(main.__pg); main.__pg = setTimeout(() => main.classList.remove('pg-in', 'pg-back'), 600); }
+    main.innerHTML = html;
+    // entrata con le Web Animations: nessun ricalcolo forzato dell'impaginazione (prima: offsetWidth)
+    if (!reduce && curKey && curKey !== key && main.animate) { if (main.__pg) main.__pg.cancel();
+      main.__pg = main.animate([{ opacity: 0, transform: `translate3d(${back ? -12 : 12}px, 0, 0)` }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.16, 1, .3, 1)' }); }
     if (curKey !== key) scrollTo(0, back ? (scr[key] || 0) : 0);   // tornando indietro si ritrova il punto dell'elenco
     curKey = key; labels(main); navSync();
   }

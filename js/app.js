@@ -98,6 +98,11 @@ async function start() {
     state.me ? enter() : renderLogin();
   }
   watchUpdates();
+  markActive();
+  setInterval(() => { if (!document.hidden) markActive(); }, 60000);
+  document.addEventListener('visibilitychange', markActive);
+  addEventListener('pagehide', markActive);
+  calmLogo();
   // aggiornamento automatico: quando si torna sull'app e ogni minuto mentre è aperta
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { runQueue(); sync(); } });
   addEventListener('online', () => { runQueue(); sync(); });
@@ -105,9 +110,15 @@ async function start() {
   setInterval(() => { if (!document.hidden) sync(); }, 60000);
 }
 
+// ultimo momento in cui l'app era in uso: se si riapre entro 20 minuti lo splash non riparte
+const ACTIVE_KEY = 'presenze.active';
+const markActive = () => { try { localStorage.setItem(ACTIVE_KEY, String(Date.now())); } catch { /* niente */ } };
+const quiet = document.documentElement.classList.contains('no-splash');
+
 // lo splash dura quanto la composizione del logo; un tocco lo salta
 function splashDone() {
   const splash = $('#splash');
+  if (quiet) return Promise.resolve();
   if (!splash || matchMedia('(prefers-reduced-motion: reduce)').matches) return new Promise((r) => setTimeout(r, 600));
   return new Promise((r) => {
     const t = setTimeout(r, CONFIG.splashMs);
@@ -118,6 +129,7 @@ function splashDone() {
 function hideSplash() {
   const splash = $('#splash');
   if (!splash) return;
+  if (quiet) { splash.remove(); return; }
   splash.classList.add('out');
   setTimeout(() => splash.remove(), 700);
 }
@@ -268,21 +280,48 @@ function watchUpdates() {
   const mine = ([...document.scripts].map((s) => s.src).find((s) => /app\.js\?v=\d+/.test(s)) || '').match(/v=(\d+)/)?.[1];
   if (!mine) return;
   let last = 0;
+  let ready = '';
+  const busyNow = () => pending.length || $('.dlg, .busy') || document.activeElement?.matches('input, textarea, select');
+  // si ricarica in silenzio (senza splash) e solo quando l'app non si sta usando:
+  // appena va in sottofondo, oppure dopo 2 minuti senza tocchi
+  const apply = () => {
+    if (!ready || busyNow()) return false;
+    try { sessionStorage.setItem('presenze.quiet', '1'); } catch { /* niente */ }
+    markActive();
+    location.replace(location.pathname + '?v=' + ready + location.hash);
+    return true;
+  };
+  let idleT = 0;
+  const armIdle = () => { clearTimeout(idleT); if (ready) idleT = setTimeout(() => { if (!apply()) armIdle(); }, 120000); };
+  ['pointerdown', 'keydown', 'scroll'].forEach((t) => addEventListener(t, armIdle, { passive: true }));
   const check = async () => {
-    if (Date.now() - last < 60000) return;
+    if (ready || Date.now() - last < 60000) return;
     last = Date.now();
     try {
       const html = await fetch('index.html?nc=' + Date.now(), { cache: 'no-store' }).then((r) => (r.ok ? r.text() : ''));
       const v = html.match(/app\.js\?v=(\d+)/)?.[1];
       if (!v || v === mine) return;
-      if (pending.length || $('.dlg, .busy') || document.activeElement?.matches('input, textarea, select')) { last = 0; setTimeout(check, 20000); return; }
-      location.replace(location.pathname + '?v=' + v + location.hash);
+      ready = v;
+      if (document.hidden) apply(); else armIdle();
     } catch { /* senza linea */ }
   };
   setTimeout(check, 1500);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) apply(); else check(); });
   setInterval(check, 15 * 60000);
   if (/[?&]v=\d+/.test(location.search)) history.replaceState(null, '', location.pathname + location.hash);
+}
+
+/* ---------- Logo della testata: si muove solo quando si vede e non si sta scorrendo ---------- */
+
+function calmLogo() {
+  const logo = $('.pc-hmark');
+  if (!logo) return;
+  let onScreen = true;
+  let t = 0;
+  const set = () => logo.classList.toggle('calm', !onScreen || document.hidden || logo.dataset.scroll === '1');
+  if ('IntersectionObserver' in window) new IntersectionObserver((es) => { onScreen = es[es.length - 1].isIntersecting; set(); }).observe(logo);
+  addEventListener('scroll', () => { if (logo.dataset.scroll !== '1') { logo.dataset.scroll = '1'; set(); } clearTimeout(t); t = setTimeout(() => { logo.dataset.scroll = ''; set(); }, 250); }, { passive: true });
+  document.addEventListener('visibilitychange', set);
 }
 
 /* ---------- Pulsante in attesa: anello che gira, niente doppio invio ---------- */
@@ -1514,6 +1553,29 @@ async function loadFullHistory() {
   KIT.busy();
 }
 
+/* ---------- Movimenti piccoli e precisi dopo un aggiornamento della pagina ----------
+   Web Animations: partono subito, solo transform e opacità, si interrompono se arriva un tocco nuovo. */
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const EASE = 'cubic-bezier(.16, 1, .3, 1)';
+function slideMonth(dir) {
+  const g = $('.pc-cal-g');
+  if (!g || calm() || !g.animate) return;
+  g.getAnimations().filter((a) => !(a instanceof CSSAnimation)).forEach((a) => a.cancel());
+  g.animate([{ opacity: 0.25, transform: `translate3d(${dir * 18}px, 0, 0)` }, { opacity: 1, transform: 'none' }], { duration: 360, easing: EASE });
+  const t = $('.pc-cal-h b');
+  if (t) t.animate([{ opacity: 0, transform: `translate3d(${dir * 8}px, 0, 0)` }, { opacity: 1, transform: 'none' }], { duration: 320, easing: EASE });
+}
+function settle(sel) {
+  if (calm()) return;
+  main.querySelectorAll(sel).forEach((el, i) => {
+    if (!el.animate) return;
+    el.getAnimations().filter((a) => !(a instanceof CSSAnimation)).forEach((a) => a.cancel());
+    el.animate([{ opacity: 0, transform: 'translate3d(0, 8px, 0)' }, { opacity: 1, transform: 'none' }], { duration: 340, delay: Math.min(i, 4) * 40, easing: EASE, fill: 'backwards' });
+  });
+}
+// su iPhone lo stato «premuto» (:active) si vede solo se la pagina ascolta i tocchi
+document.addEventListener('touchstart', () => {}, { passive: true });
+
 const ACTIONS = {
   'set-status': (el) => saveAssignmentOpt({ id: el.dataset.id, status: el.dataset.status },
     el.dataset.status === STATUS.CONFERMATO ? 'Turno confermato, grazie!' : 'Segnato come non disponibile'),
@@ -1526,9 +1588,13 @@ const ACTIONS = {
   },
   'new-event': (el) => eventDialog(null, el.dataset.date),
   'pick-day': (el) => {
+    const monthBefore = state.calMonth;
+    const changed = state.calDay !== el.dataset.date;
     state.calDay = el.dataset.date;
     state.calMonth = el.dataset.date.slice(0, 7);
     render(true);
+    if (monthBefore !== state.calMonth) slideMonth(state.calMonth > monthBefore ? 1 : -1);
+    if (changed) settle('.pc-dayside > *');
     if (matchMedia('(max-width: 999px)').matches) requestAnimationFrame(() => document.querySelector('.pc-dayside')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   },
   'cal-month': (el) => {
@@ -1538,6 +1604,8 @@ const ACTIONS = {
     const t = todayISO();
     state.calDay = t.startsWith(state.calMonth) ? t : state.calMonth + '-01';
     render(true);
+    slideMonth(Number(el.dataset.step));
+    settle('.pc-dayside > *');
   },
   'open-day': (el) => {
     state.calDay = el.dataset.date;

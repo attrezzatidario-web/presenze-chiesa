@@ -791,3 +791,34 @@ html.dlg-open, html.dlg-open body { overflow: hidden; }
 .nav-tab:focus-visible, .pc-me:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .pc-cov-n.none { margin-left: 0; color: var(--muted); font-weight: 500; }
 .fld input[aria-invalid="true"] { border-color: var(--danger); box-shadow: 0 0 0 3px var(--danger-soft); }
+
+/* =====================================================================
+   v20: fluidità. Niente splash a metà uso, logo fermo mentre si scorre, sezioni che entrano
+   in un solo fotogramma, pressioni morbide, mese e giorno del calendario che scorrono.
+   ===================================================================== */
+html.no-splash #splash { display: none !important; }
+/* riapertura veloce: la testata è già composta, non si rifà l'animazione d'ingresso */
+html.no-splash .pc-hmark *, html.no-splash .nav, html.no-splash .nav-tab, html.no-splash .tool { animation: none !important; }
+html.no-splash .pc-h-draw { stroke-dashoffset: 0; }
+html.no-splash .pc-h-pl, html.no-splash .pc-h-pr, html.no-splash .pc-h-base, html.no-splash .pc-h-flame { opacity: 1; transform: none; }
+html.no-splash .pc-h-glow { opacity: .55; transform: none; } html.no-splash .pc-h-sheen { opacity: 0; }
+/* logo della testata: le animazioni continue si fermano quando non si vede o si scorre */
+.pc-hmark.calm * { animation-play-state: paused !important; }
+
+/* sezioni: ritardo deciso dal codice, tutte nello stesso fotogramma */
+.io .rv.go { animation-delay: var(--rv-d, 0ms); }
+
+/* notifiche: niente sfocatura dietro (costa molto sul telefono), fondo pieno */
+.toast { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(23, 20, 17, .96); }
+
+/* contenimento: un numero che cambia o una scheda che si apre non fa ricalcolare tutta la pagina */
+.kp, .card, .row, .tile { contain: layout style; }
+.kp b { font-variant-numeric: tabular-nums; }
+
+/* pressione su righe e riquadri toccabili: si abbassano appena e tornano precisi */
+button.row, .pc-tap, .tile, .alert, .pc-up { transition: transform .22s var(--e-out), background-color .2s ease, box-shadow .2s ease; }
+button.row:active, .pc-tap:active, .tile:active, button.alert:active { transform: scale(.985); transition-duration: .08s; }
+@media (hover: hover) and (pointer: fine) {
+  button.row:hover, .pc-tap:hover, button.alert:hover { background-color: #fff; }
+}
+

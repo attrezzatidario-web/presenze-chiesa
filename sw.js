@@ -3,10 +3,10 @@
      (segnale debole in chiesa) si usa la copia salvata e la rete aggiorna la copia dopo
    - file con ?v=…: dalla memoria
    - Google Apps Script (altro dominio): mai in memoria */
-const CACHE = 'presenze-chiesa-v19';
+const CACHE = 'presenze-chiesa-v20';
 const WAIT_MS = 2500;
 const CORE = ['./', 'index.html', 'manifest.webmanifest', 'icone/icona-192.png', 'icone/icona-512.png', 'assets/logo.png', 'assets/logo-ring.png', 'assets/logo-flame.png', 'assets/logo-pl.png', 'assets/logo-pr.png', 'assets/logo-base.png',
-  'kit/kit.css?v=19', 'css/app.css?v=19', 'kit/kit.js?v=19', 'js/app.js?v=19', 'js/config.js', 'js/util.js', 'js/morph.js', 'js/avatar.js', 'js/data/index.js', 'js/data/local.js', 'js/data/sheets.js', 'js/data/rules.js',
+  'kit/kit.css?v=20', 'css/app.css?v=20', 'kit/kit.js?v=20', 'js/app.js?v=20', 'js/config.js', 'js/util.js', 'js/morph.js', 'js/avatar.js', 'js/data/index.js', 'js/data/local.js', 'js/data/sheets.js', 'js/data/rules.js',
   'assets/font/inter-regular.woff2', 'assets/font/inter-semibold.woff2', 'assets/font/inter-bold.woff2'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(K => Promise.all(K.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
